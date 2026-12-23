@@ -1,0 +1,183 @@
+package com.lentlog.app.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class LoanCalculationsTest {
+
+    private val today = LocalDate.of(2026, 12, 22).toEpochDay()
+
+    private fun loan(
+        id: Long = 1L,
+        personName: String = "Aarav",
+        amountMinor: Long = 100000L, // ₹1,000.00
+        lentDateEpochDay: Long = today - 10,
+        dueDateEpochDay: Long? = today + 5,
+        note: String = ""
+    ) = LoanRecord(
+        id = id,
+        personName = personName,
+        amountMinor = amountMinor,
+        lentDateEpochDay = lentDateEpochDay,
+        dueDateEpochDay = dueDateEpochDay,
+        note = note,
+        createdAtEpochMillis = id * 1000L
+    )
+
+    private fun repayment(
+        id: Long,
+        loanId: Long = 1L,
+        amountMinor: Long,
+        dateEpochDay: Long = today - 1,
+        note: String = ""
+    ) = RepaymentRecord(
+        id = id,
+        loanId = loanId,
+        amountMinor = amountMinor,
+        dateEpochDay = dateEpochDay,
+        note = note,
+        createdAtEpochMillis = id * 1000L
+    )
+
+    @Test
+    fun partialRepaymentsComputeExactRemainingBalanceAndProgress() {
+        val summary = LoanCalculations.calculateLoanSummary(
+            loan = loan(amountMinor = 100000L),
+            repayments = listOf(
+                repayment(id = 1L, amountMinor = 25050L, dateEpochDay = today - 4),
+                repayment(id = 2L, amountMinor = 14950L, dateEpochDay = today - 2)
+            ),
+            todayEpochDay = today
+        )
+
+        assertEquals(40000L, summary.totalReturnedMinor)
+        assertEquals(60000L, summary.remainingMinor)
+        assertEquals(LoanStatus.PENDING, summary.status)
+        assertTrue(summary.isPartiallyRepaid)
+        assertEquals(0.4f, summary.repaymentProgress, 0.0001f)
+        // Verify newest-first ordering
+        assertEquals(2L, summary.repayments.first().id)
+    }
+
+    @Test
+    fun overdueStatusCalculationHandlesPastDueTodayFutureAndNoDueDate() {
+        assertEquals(
+            LoanStatus.OVERDUE,
+            LoanCalculations.determineStatus(remainingMinor = 500L, dueDateEpochDay = today - 1, todayEpochDay = today)
+        )
+        assertEquals(
+            LoanStatus.PENDING,
+            LoanCalculations.determineStatus(remainingMinor = 500L, dueDateEpochDay = today, todayEpochDay = today)
+        )
+        assertEquals(
+            LoanStatus.PENDING,
+            LoanCalculations.determineStatus(remainingMinor = 500L, dueDateEpochDay = today + 1, todayEpochDay = today)
+        )
+        assertEquals(
+            LoanStatus.PENDING,
+            LoanCalculations.determineStatus(remainingMinor = 500L, dueDateEpochDay = null, todayEpochDay = today)
+        )
+    }
+
+    @Test
+    fun loanAutomaticallySettlesAtZeroAndRevertsWhenRepaymentDeletedOrEdited() {
+        val overdueLoan = loan(amountMinor = 50000L, dueDateEpochDay = today - 3)
+        val r1 = repayment(id = 1L, amountMinor = 20000L)
+        val r2 = repayment(id = 2L, amountMinor = 30000L)
+
+        // Full repayment -> SETTLED (even though due date is in the past)
+        val settledSummary = LoanCalculations.calculateLoanSummary(overdueLoan, listOf(r1, r2), today)
+        assertEquals(LoanStatus.SETTLED, settledSummary.status)
+        assertEquals(0L, settledSummary.remainingMinor)
+        assertEquals(0L, settledSummary.daysOverdue)
+        assertFalse(settledSummary.isPartiallyRepaid)
+
+        // Delete r2 -> reverts to OVERDUE since due date passed
+        val reopenedOverdue = LoanCalculations.calculateLoanSummary(overdueLoan, listOf(r1), today)
+        assertEquals(LoanStatus.OVERDUE, reopenedOverdue.status)
+        assertEquals(30000L, reopenedOverdue.remainingMinor)
+        assertEquals(3L, reopenedOverdue.daysOverdue)
+        assertTrue(reopenedOverdue.isPartiallyRepaid)
+
+        // Edit r2 smaller on a future-due loan -> reverts to PENDING
+        val pendingLoan = loan(amountMinor = 50000L, dueDateEpochDay = today + 10)
+        val r2Edited = r2.copy(amountMinor = 25000L)
+        val reopenedPending = LoanCalculations.calculateLoanSummary(pendingLoan, listOf(r1, r2Edited), today)
+        assertEquals(LoanStatus.PENDING, reopenedPending.status)
+        assertEquals(5000L, reopenedPending.remainingMinor)
+    }
+
+    @Test
+    fun maxAllowedRepaymentAccountsForEditingExistingEntry() {
+        val existing = listOf(
+            repayment(id = 1L, amountMinor = 30000L),
+            repayment(id = 2L, amountMinor = 40000L)
+        )
+        assertEquals(30000L, LoanCalculations.maxAllowedRepaymentMinor(100000L, existing))
+        assertEquals(70000L, LoanCalculations.maxAllowedRepaymentMinor(100000L, existing, editingRepaymentId = 2L))
+        assertEquals(60000L, LoanCalculations.maxAllowedRepaymentMinor(100000L, existing, editingRepaymentId = 1L))
+    }
+
+    @Test
+    fun dashboardTotalsAndFilteringPartitionLoansCorrectly() {
+        val pending = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Ananya", amountMinor = 100000L, dueDateEpochDay = today + 2),
+            listOf(repayment(id = 10L, loanId = 1L, amountMinor = 25000L)),
+            today
+        )
+        val overdue = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Vikram", amountMinor = 50000L, dueDateEpochDay = today - 4),
+            emptyList(),
+            today
+        )
+        val settled = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Ananya", amountMinor = 30000L, dueDateEpochDay = today - 8),
+            listOf(repayment(id = 11L, loanId = 3L, amountMinor = 30000L)),
+            today
+        )
+
+        val all = listOf(pending, overdue, settled)
+        val totals = LoanCalculations.calculateDashboardTotals(all)
+        assertEquals(125000L, totals.totalPendingMinor)
+        assertEquals(55000L, totals.totalReturnedMinor)
+        assertEquals(1, totals.pendingCount)
+        assertEquals(1, totals.overdueCount)
+        assertEquals(1, totals.settledCount)
+
+        assertEquals(listOf(pending), LoanCalculations.filterAndSortLoans(all, LoanStatus.PENDING, "anan"))
+        assertEquals(listOf(overdue), LoanCalculations.filterAndSortLoans(all, LoanStatus.OVERDUE, ""))
+        assertEquals(listOf(settled), LoanCalculations.filterAndSortLoans(all, LoanStatus.SETTLED, "ananya"))
+    }
+
+    @Test
+    fun reminderPlannerBuildsDigestOnlyForOverdueAndDueToday() {
+        val future = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Dev", amountMinor = 40000L, dueDateEpochDay = today + 3),
+            emptyList(),
+            today
+        )
+        assertNull(ReminderPlanner.buildDigest(listOf(future), today))
+
+        val dueToday = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Meera", amountMinor = 20000L, dueDateEpochDay = today),
+            emptyList(),
+            today
+        )
+        val overdue = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Kabir", amountMinor = 60000L, dueDateEpochDay = today - 2),
+            emptyList(),
+            today
+        )
+        val digest = ReminderPlanner.buildDigest(listOf(future, dueToday, overdue), today)
+        assertNotNull(digest)
+        assertEquals(1, digest!!.overdueCount)
+        assertEquals(1, digest.dueTodayCount)
+        assertEquals(80000L, digest.totalActionableMinor)
+        assertEquals("Kabir", digest.firstBorrowerName)
+    }
+}

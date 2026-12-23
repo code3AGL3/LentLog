@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LentLog</string>
+    <string name="notification_channel_name">Due date reminders</string>
+    <string name="notification_channel_description">Local reminders for loans that are due soon or overdue</string>
+</resources>

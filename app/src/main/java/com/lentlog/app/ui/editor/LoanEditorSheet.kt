@@ -1,0 +1,443 @@
+package com.lentlog.app.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanRecord
+import com.lentlog.app.domain.MoneyUtils
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LoanEditorSheet(
+    currencySymbol: String,
+    borrowerSuggestions: List<String>,
+    editingLoan: LoanRecord? = null,
+    existingReturnedMinor: Long = 0L,
+    onDismiss: () -> Unit,
+    onSave: (
+        id: Long?,
+        personName: String,
+        amountMinor: Long,
+        lentDateEpochDay: Long,
+        dueDateEpochDay: Long?,
+        note: String
+    ) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val today = remember { DateUtils.todayEpochDay() }
+
+    var personName by rememberSaveable(editingLoan?.id) {
+        mutableStateOf(editingLoan?.personName.orEmpty())
+    }
+    var amountText by rememberSaveable(editingLoan?.id) {
+        mutableStateOf(editingLoan?.let { MoneyUtils.minorToPlainInput(it.amountMinor) }.orEmpty())
+    }
+    var lentDateEpochDay by rememberSaveable(editingLoan?.id) {
+        mutableLongStateOf(editingLoan?.lentDateEpochDay ?: today)
+    }
+    var dueDateEpochDay by rememberSaveable(editingLoan?.id) {
+        mutableStateOf(editingLoan?.dueDateEpochDay)
+    }
+    var note by rememberSaveable(editingLoan?.id) {
+        mutableStateOf(editingLoan?.note.orEmpty())
+    }
+
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
+
+    var showLentDatePicker by remember { mutableStateOf(false) }
+    var showDueDatePicker by remember { mutableStateOf(false) }
+
+    val matchingSuggestions = remember(personName, borrowerSuggestions) {
+        val query = personName.trim()
+        borrowerSuggestions
+            .filter { name ->
+                !name.equals(query, ignoreCase = true) &&
+                    (query.isEmpty() || name.contains(query, ignoreCase = true))
+            }
+            .take(5)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Text(
+                text = if (editingLoan == null) "Log a loan" else "Edit loan",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Stored privately on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            OutlinedTextField(
+                value = personName,
+                onValueChange = {
+                    personName = it
+                    nameError = null
+                },
+                label = { Text("Person name") },
+                placeholder = { Text("e.g. Aarav") },
+                singleLine = true,
+                isError = nameError != null,
+                supportingText = nameError?.let { msg -> { Text(msg) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (matchingSuggestions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    matchingSuggestions.forEach { suggestion ->
+                        AssistChip(
+                            onClick = {
+                                personName = suggestion
+                                nameError = null
+                            },
+                            label = {
+                                Text(
+                                    text = suggestion,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { raw ->
+                    amountText = raw.filter { it.isDigit() || it == '.' }
+                    amountError = null
+                },
+                label = { Text("Amount") },
+                placeholder = { Text("0") },
+                prefix = {
+                    Text(
+                        text = "$currencySymbol ",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                    )
+                },
+                singleLine = true,
+                isError = amountError != null,
+                supportingText = amountError?.let { msg -> { Text(msg) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DateSelectorField(
+                    label = "Date lent",
+                    valueText = DateUtils.formatEpochDayFull(lentDateEpochDay),
+                    icon = Icons.Rounded.CalendarToday,
+                    onClick = { showLentDatePicker = true },
+                    modifier = Modifier.weight(1f)
+                )
+
+                DateSelectorField(
+                    label = "Due date",
+                    valueText = dueDateEpochDay?.let { DateUtils.formatEpochDayFull(it) } ?: "Optional",
+                    icon = Icons.Rounded.Event,
+                    isPlaceholder = dueDateEpochDay == null,
+                    onClick = { showDueDatePicker = true },
+                    onClear = if (dueDateEpochDay != null) {
+                        {
+                            dueDateEpochDay = null
+                            dateError = null
+                        }
+                    } else null,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (dateError != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = dateError!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Note or reason (optional)") },
+                placeholder = { Text("Dinner split, rent deposit…") },
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                ) {
+                    Text("Cancel")
+                }
+
+                Button(
+                    onClick = {
+                        val trimmedName = personName.trim()
+                        val parsedAmount = MoneyUtils.parseToMinorUnits(amountText)
+                        var valid = true
+
+                        if (trimmedName.isEmpty()) {
+                            nameError = "Please enter a name"
+                            valid = false
+                        }
+                        if (parsedAmount == null) {
+                            amountError = "Enter a valid positive amount"
+                            valid = false
+                        } else if (existingReturnedMinor > 0L && parsedAmount < existingReturnedMinor) {
+                            amountError = "Cannot be less than ${
+                                MoneyUtils.formatCurrency(existingReturnedMinor, currencySymbol)
+                            } already returned"
+                            valid = false
+                        }
+                        val due = dueDateEpochDay
+                        if (due != null && due < lentDateEpochDay) {
+                            dateError = "Due date cannot be before the lent date"
+                            valid = false
+                        }
+
+                        if (valid && parsedAmount != null) {
+                            onSave(
+                                editingLoan?.id,
+                                trimmedName,
+                                parsedAmount,
+                                lentDateEpochDay,
+                                due,
+                                note.trim()
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = if (editingLoan == null) "Save loan" else "Update",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLentDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = DateUtils.epochDayToPickerMillis(lentDateEpochDay)
+        )
+        DatePickerDialog(
+            onDismissRequest = { showLentDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            lentDateEpochDay = DateUtils.pickerMillisToEpochDay(millis)
+                            dateError = null
+                        }
+                        showLentDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLentDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showDueDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = DateUtils.epochDayToPickerMillis(
+                dueDateEpochDay ?: maxOf(today, lentDateEpochDay)
+            )
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDueDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { millis ->
+                            dueDateEpochDay = DateUtils.pickerMillisToEpochDay(millis)
+                            dateError = null
+                        }
+                        showDueDatePicker = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDueDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+@Composable
+private fun DateSelectorField(
+    label: String,
+    valueText: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPlaceholder: Boolean = false,
+    onClear: (() -> Unit)? = null
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 12.dp,
+            end = if (onClear != null) 4.dp else 12.dp,
+            top = 10.dp,
+            bottom = 10.dp
+        ),
+        modifier = modifier.height(58.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (isPlaceholder) FontWeight.Normal else FontWeight.Medium
+                    ),
+                    color = if (isPlaceholder) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
+            if (onClear != null) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear due date",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}

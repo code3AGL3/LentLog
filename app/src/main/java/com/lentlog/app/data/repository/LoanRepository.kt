@@ -1,0 +1,151 @@
+package com.lentlog.app.data.repository
+
+import com.lentlog.app.data.backup.BackupPayload
+import com.lentlog.app.data.backup.BackupSerializer
+import com.lentlog.app.data.local.LoanDao
+import com.lentlog.app.data.local.LoanEntity
+import com.lentlog.app.data.local.LoanWithRepayments
+import com.lentlog.app.data.local.RepaymentEntity
+import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanSummary
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+interface LoanRepository {
+    fun observeLoanSummaries(todayEpochDay: Long = DateUtils.todayEpochDay()): Flow<List<LoanSummary>>
+    fun observeLoanSummary(loanId: Long, todayEpochDay: Long = DateUtils.todayEpochDay()): Flow<LoanSummary?>
+    fun observeBorrowerNames(): Flow<List<String>>
+
+    suspend fun getAllLoansWithRepayments(): List<LoanWithRepayments>
+    suspend fun saveLoan(
+        id: Long?,
+        personName: String,
+        amountMinor: Long,
+        lentDateEpochDay: Long,
+        dueDateEpochDay: Long?,
+        note: String
+    ): Long
+
+    suspend fun deleteLoanById(loanId: Long)
+
+    suspend fun saveRepayment(
+        id: Long?,
+        loanId: Long,
+        amountMinor: Long,
+        dateEpochDay: Long,
+        note: String
+    )
+
+    suspend fun deleteRepaymentById(repaymentId: Long)
+
+    suspend fun importBackup(payload: BackupPayload, replaceExisting: Boolean)
+}
+
+class RoomLoanRepository(
+    private val loanDao: LoanDao
+) : LoanRepository {
+
+    override fun observeLoanSummaries(todayEpochDay: Long): Flow<List<LoanSummary>> {
+        return loanDao.observeAllLoansWithRepayments().map { list ->
+            list.map { it.toSummary(todayEpochDay) }
+        }
+    }
+
+    override fun observeLoanSummary(loanId: Long, todayEpochDay: Long): Flow<LoanSummary?> {
+        return loanDao.observeLoanWithRepayments(loanId).map { it?.toSummary(todayEpochDay) }
+    }
+
+    override fun observeBorrowerNames(): Flow<List<String>> {
+        return loanDao.observeDistinctBorrowerNames()
+    }
+
+    override suspend fun getAllLoansWithRepayments(): List<LoanWithRepayments> {
+        return loanDao.getAllLoansWithRepaymentsOnce()
+    }
+
+    override suspend fun saveLoan(
+        id: Long?,
+        personName: String,
+        amountMinor: Long,
+        lentDateEpochDay: Long,
+        dueDateEpochDay: Long?,
+        note: String
+    ): Long {
+        val cleanedName = personName.trim()
+        val cleanedNote = note.trim()
+        return if (id == null || id <= 0L) {
+            loanDao.insertLoan(
+                LoanEntity(
+                    personName = cleanedName,
+                    amountMinor = amountMinor,
+                    lentDateEpochDay = lentDateEpochDay,
+                    dueDateEpochDay = dueDateEpochDay,
+                    note = cleanedNote,
+                    createdAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        } else {
+            val existing = loanDao.getLoanWithRepaymentsOnce(id)?.loan
+            loanDao.updateLoan(
+                LoanEntity(
+                    id = id,
+                    personName = cleanedName,
+                    amountMinor = amountMinor,
+                    lentDateEpochDay = lentDateEpochDay,
+                    dueDateEpochDay = dueDateEpochDay,
+                    note = cleanedNote,
+                    createdAtEpochMillis = existing?.createdAtEpochMillis ?: System.currentTimeMillis()
+                )
+            )
+            id
+        }
+    }
+
+    override suspend fun deleteLoanById(loanId: Long) {
+        loanDao.deleteLoanById(loanId)
+    }
+
+    override suspend fun saveRepayment(
+        id: Long?,
+        loanId: Long,
+        amountMinor: Long,
+        dateEpochDay: Long,
+        note: String
+    ) {
+        val cleanedNote = note.trim()
+        if (id == null || id <= 0L) {
+            loanDao.insertRepayment(
+                RepaymentEntity(
+                    loanId = loanId,
+                    amountMinor = amountMinor,
+                    dateEpochDay = dateEpochDay,
+                    note = cleanedNote,
+                    createdAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        } else {
+            val existingRepayment = loanDao.getLoanWithRepaymentsOnce(loanId)
+                ?.repayments
+                ?.firstOrNull { it.id == id }
+            loanDao.updateRepayment(
+                RepaymentEntity(
+                    id = id,
+                    loanId = loanId,
+                    amountMinor = amountMinor,
+                    dateEpochDay = dateEpochDay,
+                    note = cleanedNote,
+                    createdAtEpochMillis = existingRepayment?.createdAtEpochMillis ?: System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    override suspend fun deleteRepaymentById(repaymentId: Long) {
+        loanDao.deleteRepaymentById(repaymentId)
+    }
+
+    override suspend fun importBackup(payload: BackupPayload, replaceExisting: Boolean) {
+        val entities = BackupSerializer.toEntities(payload)
+        loanDao.importLoansAndRepayments(entities, replaceExisting)
+    }
+}
