@@ -2,6 +2,7 @@ package com.lentlog.app.domain
 
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 enum class LoanStatus {
     PENDING,
@@ -48,6 +49,51 @@ data class LoanSummary(
         }
 }
 
+data class PersonRepaymentItem(
+    val repayment: RepaymentRecord,
+    val loan: LoanRecord
+)
+
+data class PersonSummary(
+    val personKey: String,
+    val displayName: String,
+    /** Individual loan entries sorted chronologically (oldest first) for ledger table display. */
+    val entries: List<LoanSummary>,
+    /** All repayments across all entries of this person, sorted newest first. */
+    val repayments: List<PersonRepaymentItem>,
+    val totalLentMinor: Long,
+    val totalReturnedMinor: Long,
+    val remainingMinor: Long,
+    val activeCount: Int,
+    val overdueCount: Int,
+    val settledCount: Int,
+    val status: LoanStatus,
+    val earliestDueEpochDay: Long?,
+    val latestActivityEpochDay: Long,
+    val latestCreatedAtEpochMillis: Long
+) {
+    val entryCount: Int
+        get() = entries.size
+
+    val unpaidEntriesOldestFirst: List<LoanSummary>
+        get() = entries.filter { it.remainingMinor > 0L }
+
+    val repaymentProgress: Float
+        get() = if (totalLentMinor <= 0L) {
+            0f
+        } else {
+            (totalReturnedMinor.toFloat() / totalLentMinor.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val isPartiallyRepaid: Boolean
+        get() = totalReturnedMinor > 0L && remainingMinor > 0L
+}
+
+data class RepaymentAllocation(
+    val loanId: Long,
+    val amountMinor: Long
+)
+
 data class DashboardTotals(
     val totalPendingMinor: Long,
     val totalReturnedMinor: Long,
@@ -56,7 +102,30 @@ data class DashboardTotals(
     val settledCount: Int
 )
 
+data class PeopleFilterCounts(
+    val pendingPeopleCount: Int,
+    val overduePeopleCount: Int,
+    val settledPeopleCount: Int
+)
+
 object LoanCalculations {
+
+    private val whitespaceRegex = Regex("\\s+")
+
+    /**
+     * Normalizes a person name into a stable grouping key:
+     * trims leading/trailing spaces, collapses repeated internal whitespace, and lowercases.
+     */
+    fun normalizePersonKey(rawName: String): String {
+        return normalizeDisplayName(rawName).lowercase(Locale.ROOT)
+    }
+
+    /**
+     * Cleans whitespace while preserving casing for display.
+     */
+    fun normalizeDisplayName(rawName: String): String {
+        return rawName.trim().replace(whitespaceRegex, " ")
+    }
 
     fun calculateLoanSummary(
         loan: LoanRecord,
@@ -131,6 +200,175 @@ object LoanCalculations {
             pendingCount = pendingCount,
             settledCount = settledCount
         )
+    }
+
+    /**
+     * Groups individual loans under normalized person keys, using the most recent entry's casing
+     * for display and rolling up totals, status, and repayment history.
+     */
+    fun groupByPerson(summaries: List<LoanSummary>): List<PersonSummary> {
+        if (summaries.isEmpty()) return emptyList()
+
+        return summaries
+            .groupBy { normalizePersonKey(it.loan.personName) }
+            .map { (key, personLoans) ->
+                val chronologicalEntries = personLoans.sortedWith(
+                    compareBy<LoanSummary> { it.loan.lentDateEpochDay }
+                        .thenBy { it.loan.createdAtEpochMillis }
+                        .thenBy { it.loan.id }
+                )
+
+                val mostRecentEntry = chronologicalEntries.last()
+                val displayName = normalizeDisplayName(mostRecentEntry.loan.personName)
+
+                val totalLent = chronologicalEntries.fold(0L) { acc, item ->
+                    acc + item.loan.amountMinor.coerceAtLeast(0L)
+                }
+                val totalReturned = chronologicalEntries.fold(0L) { acc, item ->
+                    acc + item.totalReturnedMinor.coerceAtLeast(0L)
+                }
+                val remaining = (totalLent - totalReturned).coerceAtLeast(0L)
+
+                val overdueCount = chronologicalEntries.count { it.status == LoanStatus.OVERDUE }
+                val settledCount = chronologicalEntries.count { it.status == LoanStatus.SETTLED }
+                val activeCount = chronologicalEntries.size - settledCount
+
+                val status = when {
+                    remaining <= 0L -> LoanStatus.SETTLED
+                    overdueCount > 0 -> LoanStatus.OVERDUE
+                    else -> LoanStatus.PENDING
+                }
+
+                val earliestDue = chronologicalEntries
+                    .filter { it.remainingMinor > 0L && it.loan.dueDateEpochDay != null }
+                    .minOfOrNull { it.loan.dueDateEpochDay!! }
+
+                val allRepayments = chronologicalEntries
+                    .flatMap { entry ->
+                        entry.repayments.map { repayment ->
+                            PersonRepaymentItem(repayment = repayment, loan = entry.loan)
+                        }
+                    }
+                    .sortedWith(
+                        compareByDescending<PersonRepaymentItem> { it.repayment.dateEpochDay }
+                            .thenByDescending { it.repayment.createdAtEpochMillis }
+                            .thenByDescending { it.repayment.id }
+                    )
+
+                val latestLoanDay = chronologicalEntries.maxOf { it.loan.lentDateEpochDay }
+                val latestReturnDay = allRepayments.firstOrNull()?.repayment?.dateEpochDay ?: Long.MIN_VALUE
+                val latestActivityDay = maxOf(latestLoanDay, latestReturnDay)
+
+                val latestCreatedAt = maxOf(
+                    chronologicalEntries.maxOf { it.loan.createdAtEpochMillis },
+                    allRepayments.firstOrNull()?.repayment?.createdAtEpochMillis ?: Long.MIN_VALUE
+                )
+
+                PersonSummary(
+                    personKey = key,
+                    displayName = displayName,
+                    entries = chronologicalEntries,
+                    repayments = allRepayments,
+                    totalLentMinor = totalLent,
+                    totalReturnedMinor = totalReturned,
+                    remainingMinor = remaining,
+                    activeCount = activeCount,
+                    overdueCount = overdueCount,
+                    settledCount = settledCount,
+                    status = status,
+                    earliestDueEpochDay = earliestDue,
+                    latestActivityEpochDay = latestActivityDay,
+                    latestCreatedAtEpochMillis = latestCreatedAt
+                )
+            }
+    }
+
+    fun calculatePeopleFilterCounts(people: List<PersonSummary>): PeopleFilterCounts {
+        return PeopleFilterCounts(
+            pendingPeopleCount = people.count { it.remainingMinor > 0L },
+            overduePeopleCount = people.count { it.overdueCount > 0 },
+            settledPeopleCount = people.count { it.remainingMinor == 0L }
+        )
+    }
+
+    fun filterAndSortPeople(
+        people: List<PersonSummary>,
+        filter: LoanStatus,
+        searchQuery: String
+    ): List<PersonSummary> {
+        val normalizedQuery = normalizePersonKey(searchQuery)
+        val filtered = people.filter { person ->
+            val matchesFilter = when (filter) {
+                LoanStatus.PENDING -> person.remainingMinor > 0L
+                LoanStatus.OVERDUE -> person.overdueCount > 0
+                LoanStatus.SETTLED -> person.remainingMinor == 0L
+            }
+            val matchesQuery = normalizedQuery.isEmpty() ||
+                person.personKey.contains(normalizedQuery)
+            matchesFilter && matchesQuery
+        }
+
+        return when (filter) {
+            LoanStatus.OVERDUE -> filtered.sortedWith(
+                compareBy<PersonSummary> { person ->
+                    person.entries
+                        .filter { it.status == LoanStatus.OVERDUE }
+                        .minOfOrNull { it.loan.dueDateEpochDay ?: Long.MAX_VALUE }
+                        ?: Long.MAX_VALUE
+                }.thenByDescending { it.remainingMinor }
+            )
+            LoanStatus.PENDING -> filtered.sortedWith(
+                compareBy<PersonSummary> { it.earliestDueEpochDay ?: Long.MAX_VALUE }
+                    .thenByDescending { it.latestActivityEpochDay }
+                    .thenByDescending { it.remainingMinor }
+            )
+            LoanStatus.SETTLED -> filtered.sortedWith(
+                compareByDescending<PersonSummary> { it.latestActivityEpochDay }
+                    .thenByDescending { it.latestCreatedAtEpochMillis }
+            )
+        }
+    }
+
+    /**
+     * Allocates a repayment amount across a person's unpaid loan entries oldest-first.
+     * Any excess above the combined remaining balance is ignored (callers validate max first).
+     */
+    fun allocateOldestFirst(
+        entries: List<LoanSummary>,
+        totalAmountMinor: Long
+    ): List<RepaymentAllocation> {
+        if (totalAmountMinor <= 0L) return emptyList()
+
+        var left = totalAmountMinor
+        val allocations = mutableListOf<RepaymentAllocation>()
+
+        val unpaidOldestFirst = entries
+            .filter { it.remainingMinor > 0L }
+            .sortedWith(
+                compareBy<LoanSummary> { it.loan.lentDateEpochDay }
+                    .thenBy { it.loan.createdAtEpochMillis }
+                    .thenBy { it.loan.id }
+            )
+
+        for (entry in unpaidOldestFirst) {
+            if (left <= 0L) break
+            val applied = minOf(left, entry.remainingMinor)
+            if (applied > 0L) {
+                allocations.add(RepaymentAllocation(loanId = entry.loan.id, amountMinor = applied))
+                left -= applied
+            }
+        }
+        return allocations
+    }
+
+    /**
+     * Normalizes and de-duplicates borrower autocomplete suggestions while preserving
+     * the most readable casing encountered.
+     */
+    fun deduplicateBorrowerSuggestions(summaries: List<LoanSummary>): List<String> {
+        return groupByPerson(summaries)
+            .map { it.displayName }
+            .sortedBy { it.lowercase(Locale.ROOT) }
     }
 
     fun filterAndSortLoans(

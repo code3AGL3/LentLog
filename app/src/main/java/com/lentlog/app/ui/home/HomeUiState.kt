@@ -3,7 +3,8 @@ package com.lentlog.app.ui.home
 import com.lentlog.app.domain.DashboardTotals
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanStatus
-import com.lentlog.app.domain.LoanSummary
+import com.lentlog.app.domain.PeopleFilterCounts
+import com.lentlog.app.domain.PersonSummary
 
 data class HomeUiState(
     val selectedFilter: LoanStatus = LoanStatus.PENDING,
@@ -16,7 +17,12 @@ data class HomeUiState(
         pendingCount = 0,
         settledCount = 0
     ),
-    val filteredLoans: List<LoanSummary> = emptyList(),
+    val peopleCounts: PeopleFilterCounts = PeopleFilterCounts(
+        pendingPeopleCount = 0,
+        overduePeopleCount = 0,
+        settledPeopleCount = 0
+    ),
+    val filteredPeople: List<PersonSummary> = emptyList(),
     val borrowerSuggestions: List<String> = emptyList(),
     val todayEpochDay: Long = DateUtils.todayEpochDay(),
     val isLoading: Boolean = true

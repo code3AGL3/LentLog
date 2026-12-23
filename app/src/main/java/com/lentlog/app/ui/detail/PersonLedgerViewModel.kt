@@ -6,43 +6,59 @@ import androidx.lifecycle.viewModelScope
 import com.lentlog.app.data.preferences.SettingsStore
 import com.lentlog.app.data.repository.LoanRepository
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.RepaymentAllocation
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class LoanDetailViewModel(
-    private val loanId: Long,
+@OptIn(ExperimentalCoroutinesApi::class)
+class PersonLedgerViewModel(
+    private val personKey: String,
     private val repository: LoanRepository,
     settingsStore: SettingsStore
 ) : ViewModel() {
 
-    private val isDeleted = MutableStateFlow(false)
-    private val todayEpochDay = DateUtils.todayEpochDay()
+    private val todayFlow = MutableStateFlow(DateUtils.todayEpochDay())
+    private val shouldNavigateBack = MutableStateFlow(false)
 
-    val uiState: StateFlow<LoanDetailUiState> = combine(
-        repository.observeLoanSummary(loanId, todayEpochDay),
-        repository.observeBorrowerNames(),
+    private val summariesFlow = todayFlow.flatMapLatest { today ->
+        repository.observeLoanSummaries(today)
+    }
+
+    val uiState: StateFlow<PersonLedgerUiState> = combine(
+        summariesFlow,
         settingsStore.settings,
-        isDeleted
-    ) { summary, borrowerNames, settings, deleted ->
-        LoanDetailUiState(
-            summary = summary,
+        shouldNavigateBack
+    ) { summaries, settings, navigateBack ->
+        val people = LoanCalculations.groupByPerson(summaries)
+        val person = people.firstOrNull { it.personKey == personKey }
+        val suggestions = LoanCalculations.deduplicateBorrowerSuggestions(summaries)
+        PersonLedgerUiState(
+            person = person,
             currencySymbol = settings.currencySymbol,
-            borrowerSuggestions = borrowerNames,
-            todayEpochDay = todayEpochDay,
+            borrowerSuggestions = suggestions,
+            todayEpochDay = todayFlow.value,
             isLoading = false,
-            isDeleted = deleted
+            shouldNavigateBack = navigateBack || person == null
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LoanDetailUiState()
+        initialValue = PersonLedgerUiState()
     )
 
-    fun updateLoan(
+    fun refreshToday() {
+        todayFlow.value = DateUtils.todayEpochDay()
+    }
+
+    fun saveLoan(
+        id: Long?,
         personName: String,
         amountMinor: Long,
         lentDateEpochDay: Long,
@@ -51,7 +67,7 @@ class LoanDetailViewModel(
     ) {
         viewModelScope.launch {
             repository.saveLoan(
-                id = loanId,
+                id = id,
                 personName = personName,
                 amountMinor = amountMinor,
                 lentDateEpochDay = lentDateEpochDay,
@@ -61,15 +77,19 @@ class LoanDetailViewModel(
         }
     }
 
-    fun deleteLoan() {
+    fun deleteLoan(loanId: Long) {
         viewModelScope.launch {
-            isDeleted.value = true
+            val currentCount = uiState.value.person?.entryCount ?: 0
+            if (currentCount <= 1) {
+                shouldNavigateBack.value = true
+            }
             repository.deleteLoanById(loanId)
         }
     }
 
     fun saveRepayment(
         repaymentId: Long?,
+        loanId: Long,
         amountMinor: Long,
         dateEpochDay: Long,
         note: String
@@ -85,6 +105,20 @@ class LoanDetailViewModel(
         }
     }
 
+    fun saveSplitRepayments(
+        allocations: List<RepaymentAllocation>,
+        dateEpochDay: Long,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.saveSplitRepayments(
+                allocations = allocations,
+                dateEpochDay = dateEpochDay,
+                note = note
+            )
+        }
+    }
+
     fun deleteRepayment(repaymentId: Long) {
         viewModelScope.launch {
             repository.deleteRepaymentById(repaymentId)
@@ -92,13 +126,13 @@ class LoanDetailViewModel(
     }
 
     class Factory(
-        private val loanId: Long,
+        private val personKey: String,
         private val repository: LoanRepository,
         private val settingsStore: SettingsStore
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return LoanDetailViewModel(loanId, repository, settingsStore) as T
+            return PersonLedgerViewModel(personKey, repository, settingsStore) as T
         }
     }
 }

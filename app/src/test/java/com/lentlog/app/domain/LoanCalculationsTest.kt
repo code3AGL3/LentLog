@@ -10,7 +10,9 @@ import java.time.LocalDate
 
 class LoanCalculationsTest {
 
-    private val today = LocalDate.of(2026, 12, 22).toEpochDay()
+    private val today = LocalDate.of(2026, 12, 23).toEpochDay()
+    private val dec22 = LocalDate.of(2026, 12, 22).toEpochDay()
+    private val dec23 = LocalDate.of(2026, 12, 23).toEpochDay()
 
     private fun loan(
         id: Long = 1L,
@@ -18,7 +20,8 @@ class LoanCalculationsTest {
         amountMinor: Long = 100000L, // ₹1,000.00
         lentDateEpochDay: Long = today - 10,
         dueDateEpochDay: Long? = today + 5,
-        note: String = ""
+        note: String = "",
+        createdAtEpochMillis: Long = id * 1000L
     ) = LoanRecord(
         id = id,
         personName = personName,
@@ -26,7 +29,7 @@ class LoanCalculationsTest {
         lentDateEpochDay = lentDateEpochDay,
         dueDateEpochDay = dueDateEpochDay,
         note = note,
-        createdAtEpochMillis = id * 1000L
+        createdAtEpochMillis = createdAtEpochMillis
     )
 
     private fun repayment(
@@ -152,6 +155,151 @@ class LoanCalculationsTest {
         assertEquals(listOf(pending), LoanCalculations.filterAndSortLoans(all, LoanStatus.PENDING, "anan"))
         assertEquals(listOf(overdue), LoanCalculations.filterAndSortLoans(all, LoanStatus.OVERDUE, ""))
         assertEquals(listOf(settled), LoanCalculations.filterAndSortLoans(all, LoanStatus.SETTLED, "ananya"))
+    }
+
+    @Test
+    fun groupByPersonNormalizesCaseAndWhitespaceUsingMostRecentDisplayName() {
+        val first = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "  mari  ", amountMinor = 100000L, lentDateEpochDay = dec22, note = "Sons birthday"),
+            emptyList(),
+            today
+        )
+        val second = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Mari   Nair", amountMinor = 20000L, lentDateEpochDay = dec22),
+            emptyList(),
+            today
+        )
+        val third = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Mari ", amountMinor = 50000L, lentDateEpochDay = dec23, note = "More for Sons birthday"),
+            emptyList(),
+            today
+        )
+
+        val people = LoanCalculations.groupByPerson(listOf(third, first, second))
+        assertEquals(2, people.size)
+
+        val mari = people.first { it.personKey == "mari" }
+        assertEquals("Mari", mari.displayName)
+        assertEquals(2, mari.entryCount)
+        assertEquals(150000L, mari.totalLentMinor)
+        assertEquals(150000L, mari.remainingMinor)
+        assertEquals(0L, mari.totalReturnedMinor)
+        assertEquals(LoanStatus.PENDING, mari.status)
+
+        val mariNair = people.first { it.personKey == "mari nair" }
+        assertEquals("Mari Nair", mariNair.displayName)
+    }
+
+    @Test
+    fun settlingOnlyDec22EntryKeepsDec23PendingAndDeletingReopensIt() {
+        val dec22Loan = loan(
+            id = 1L,
+            personName = "Mari",
+            amountMinor = 100000L,
+            lentDateEpochDay = dec22,
+            dueDateEpochDay = dec22, // Dec 22 is overdue on Dec 23
+            note = "Sons birthday"
+        )
+        val dec23Loan = loan(
+            id = 2L,
+            personName = "mari ",
+            amountMinor = 50000L,
+            lentDateEpochDay = dec23,
+            dueDateEpochDay = null,
+            note = "More for Sons birthday"
+        )
+        val settleDec22 = repayment(id = 100L, loanId = 1L, amountMinor = 100000L, dateEpochDay = dec23, note = "UPI")
+
+        val afterPayment = LoanCalculations.groupByPerson(
+            listOf(
+                LoanCalculations.calculateLoanSummary(dec22Loan, listOf(settleDec22), today),
+                LoanCalculations.calculateLoanSummary(dec23Loan, emptyList(), today)
+            )
+        ).single()
+
+        assertEquals(150000L, afterPayment.totalLentMinor)
+        assertEquals(100000L, afterPayment.totalReturnedMinor)
+        assertEquals(50000L, afterPayment.remainingMinor)
+        assertEquals(1, afterPayment.settledCount)
+        assertEquals(1, afterPayment.activeCount)
+        assertEquals(0, afterPayment.overdueCount)
+        assertEquals(LoanStatus.PENDING, afterPayment.status)
+        assertEquals(LoanStatus.SETTLED, afterPayment.entries[0].status)
+        assertEquals(LoanStatus.PENDING, afterPayment.entries[1].status)
+
+        // Delete the repayment -> Dec 22 entry reopens as OVERDUE since its due date (Dec 22) passed
+        val afterDelete = LoanCalculations.groupByPerson(
+            listOf(
+                LoanCalculations.calculateLoanSummary(dec22Loan, emptyList(), today),
+                LoanCalculations.calculateLoanSummary(dec23Loan, emptyList(), today)
+            )
+        ).single()
+
+        assertEquals(LoanStatus.OVERDUE, afterDelete.entries[0].status)
+        assertEquals(LoanStatus.PENDING, afterDelete.entries[1].status)
+        assertEquals(LoanStatus.OVERDUE, afterDelete.status)
+        assertEquals(150000L, afterDelete.remainingMinor)
+        assertEquals(0L, afterDelete.totalReturnedMinor)
+    }
+
+    @Test
+    fun allocateOldestFirstSplitsAcrossMultipleUnpaidEntries() {
+        val dec22Entry = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Mari", amountMinor = 100000L, lentDateEpochDay = dec22),
+            emptyList(),
+            today
+        )
+        val dec23Entry = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Mari", amountMinor = 50000L, lentDateEpochDay = dec23),
+            emptyList(),
+            today
+        )
+        val settledEntry = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Mari", amountMinor = 20000L, lentDateEpochDay = dec22 - 2),
+            listOf(repayment(id = 50L, loanId = 3L, amountMinor = 20000L)),
+            today
+        )
+
+        val allocations = LoanCalculations.allocateOldestFirst(
+            entries = listOf(dec23Entry, settledEntry, dec22Entry),
+            totalAmountMinor = 120000L
+        )
+
+        assertEquals(
+            listOf(
+                RepaymentAllocation(loanId = 1L, amountMinor = 100000L),
+                RepaymentAllocation(loanId = 2L, amountMinor = 20000L)
+            ),
+            allocations
+        )
+    }
+
+    @Test
+    fun peopleFilterCountsAndSearchWorkAcrossPendingOverdueAndSettled() {
+        val mariPending = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Mari", amountMinor = 50000L, lentDateEpochDay = dec23, dueDateEpochDay = null),
+            emptyList(),
+            today
+        )
+        val rohanOverdue = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Rohan", amountMinor = 80000L, lentDateEpochDay = today - 15, dueDateEpochDay = today - 2),
+            emptyList(),
+            today
+        )
+        val priyaSettled = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Priya", amountMinor = 30000L, lentDateEpochDay = today - 5, dueDateEpochDay = null),
+            listOf(repayment(id = 9L, loanId = 3L, amountMinor = 30000L)),
+            today
+        )
+
+        val people = LoanCalculations.groupByPerson(listOf(mariPending, rohanOverdue, priyaSettled))
+        val counts = LoanCalculations.calculatePeopleFilterCounts(people)
+        assertEquals(2, counts.pendingPeopleCount) // Mari + Rohan both have remaining > 0
+        assertEquals(1, counts.overduePeopleCount) // Rohan
+        assertEquals(1, counts.settledPeopleCount) // Priya
+
+        val searchMari = LoanCalculations.filterAndSortPeople(people, LoanStatus.PENDING, "  MA ")
+        assertEquals(listOf("mari"), searchMari.map { it.personKey })
     }
 
     @Test

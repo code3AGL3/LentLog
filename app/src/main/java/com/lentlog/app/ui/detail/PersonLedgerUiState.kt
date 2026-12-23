@@ -1,13 +1,13 @@
 package com.lentlog.app.ui.detail
 
 import com.lentlog.app.domain.DateUtils
-import com.lentlog.app.domain.LoanSummary
+import com.lentlog.app.domain.PersonSummary
 
-data class LoanDetailUiState(
-    val summary: LoanSummary? = null,
+data class PersonLedgerUiState(
+    val person: PersonSummary? = null,
     val currencySymbol: String = "₹",
     val borrowerSuggestions: List<String> = emptyList(),
     val todayEpochDay: Long = DateUtils.todayEpochDay(),
     val isLoading: Boolean = true,
-    val isDeleted: Boolean = false
+    val shouldNavigateBack: Boolean = false
 )

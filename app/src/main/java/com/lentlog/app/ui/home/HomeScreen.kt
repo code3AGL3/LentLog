@@ -3,7 +3,6 @@ package com.lentlog.app.ui.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,14 +50,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lentlog.app.domain.DashboardTotals
-import com.lentlog.app.domain.LoanCalculations
-import com.lentlog.app.domain.LoanRecord
 import com.lentlog.app.domain.LoanStatus
-import com.lentlog.app.domain.LoanSummary
 import com.lentlog.app.domain.MoneyUtils
-import com.lentlog.app.ui.components.ConfirmDeleteDialog
+import com.lentlog.app.domain.PeopleFilterCounts
+import com.lentlog.app.domain.PersonSummary
+import com.lentlog.app.domain.RepaymentAllocation
 import com.lentlog.app.ui.components.EmptyStateView
-import com.lentlog.app.ui.components.LoanCard
+import com.lentlog.app.ui.components.PersonSummaryCard
 import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
 import com.lentlog.app.ui.theme.LentLogColors
@@ -69,7 +67,7 @@ fun HomeScreen(
     uiState: HomeUiState,
     onSelectFilter: (LoanStatus) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onOpenLoanDetail: (Long) -> Unit,
+    onOpenPersonLedger: (personKey: String) -> Unit,
     onOpenSettings: () -> Unit,
     onSaveLoan: (
         id: Long?,
@@ -79,16 +77,19 @@ fun HomeScreen(
         dueDateEpochDay: Long?,
         note: String
     ) -> Unit,
-    onDeleteLoan: (Long) -> Unit,
     onRecordRepayment: (loanId: Long, amountMinor: Long, dateEpochDay: Long, note: String) -> Unit,
+    onRecordSplitRepayments: (
+        allocations: List<RepaymentAllocation>,
+        dateEpochDay: Long,
+        note: String
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     var showLoanEditor by remember { mutableStateOf(false) }
-    var editingLoanSummary by remember { mutableStateOf<LoanSummary?>(null) }
-    var recordingReturnFor by remember { mutableStateOf<LoanSummary?>(null) }
-    var deletingLoan by remember { mutableStateOf<LoanRecord?>(null) }
+    var prefillPersonName by remember { mutableStateOf("") }
+    var recordingReturnForPerson by remember { mutableStateOf<PersonSummary?>(null) }
 
     Scaffold(
         modifier = modifier
@@ -120,7 +121,7 @@ fun HomeScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    editingLoanSummary = null
+                    prefillPersonName = ""
                     showLoanEditor = true
                 },
                 shape = RoundedCornerShape(18.dp),
@@ -197,19 +198,19 @@ fun HomeScreen(
 
                     FilterChipsRow(
                         selectedFilter = uiState.selectedFilter,
-                        totals = uiState.totals,
+                        counts = uiState.peopleCounts,
                         onSelectFilter = onSelectFilter
                     )
                 }
             }
 
-            if (uiState.filteredLoans.isEmpty() && !uiState.isLoading) {
+            if (uiState.filteredPeople.isEmpty() && !uiState.isLoading) {
                 item(key = "empty_state") {
                     val (icon, title, subtitle) = when {
                         uiState.searchQuery.isNotBlank() -> Triple(
                             Icons.Rounded.Search,
                             "No matches found",
-                            "No ${uiState.selectedFilter.name.lowercase()} loans match \"${uiState.searchQuery.trim()}\"."
+                            "No ${uiState.selectedFilter.name.lowercase()} people match \"${uiState.searchQuery.trim()}\"."
                         )
                         !uiState.hasAnyLoans -> Triple(
                             Icons.AutoMirrored.Rounded.ReceiptLong,
@@ -223,13 +224,13 @@ fun HomeScreen(
                         )
                         uiState.selectedFilter == LoanStatus.PENDING -> Triple(
                             Icons.Rounded.CheckCircleOutline,
-                            "No pending loans",
-                            "Active loans that aren't overdue will appear here."
+                            "No pending balances",
+                            "People with remaining balances will appear here."
                         )
                         else -> Triple(
                             Icons.AutoMirrored.Rounded.ReceiptLong,
-                            "No settled loans yet",
-                            "Loans move here automatically once fully repaid."
+                            "No settled ledgers yet",
+                            "People move here automatically once all their entries are repaid."
                         )
                     }
                     EmptyStateView(
@@ -240,20 +241,19 @@ fun HomeScreen(
                 }
             } else {
                 items(
-                    items = uiState.filteredLoans,
-                    key = { it.loan.id }
-                ) { summary ->
-                    LoanCard(
-                        summary = summary,
+                    items = uiState.filteredPeople,
+                    key = { it.personKey }
+                ) { person ->
+                    PersonSummaryCard(
+                        person = person,
                         currencySymbol = uiState.currencySymbol,
                         todayEpochDay = uiState.todayEpochDay,
-                        onClick = { onOpenLoanDetail(summary.loan.id) },
-                        onRecordReturn = { recordingReturnFor = summary },
-                        onEdit = {
-                            editingLoanSummary = summary
+                        onClick = { onOpenPersonLedger(person.personKey) },
+                        onAddLoanForPerson = {
+                            prefillPersonName = person.displayName
                             showLoanEditor = true
                         },
-                        onDelete = { deletingLoan = summary.loan }
+                        onRecordReturn = { recordingReturnForPerson = person }
                     )
                 }
             }
@@ -261,54 +261,37 @@ fun HomeScreen(
     }
 
     if (showLoanEditor) {
-        val editing = editingLoanSummary
         LoanEditorSheet(
             currencySymbol = uiState.currencySymbol,
             borrowerSuggestions = uiState.borrowerSuggestions,
-            editingLoan = editing?.loan,
-            existingReturnedMinor = editing?.totalReturnedMinor ?: 0L,
+            initialPersonName = prefillPersonName,
             onDismiss = {
                 showLoanEditor = false
-                editingLoanSummary = null
+                prefillPersonName = ""
             },
             onSave = { id, name, amountMinor, lentDay, dueDay, note ->
                 onSaveLoan(id, name, amountMinor, lentDay, dueDay, note)
                 showLoanEditor = false
-                editingLoanSummary = null
+                prefillPersonName = ""
             }
         )
     }
 
-    val returnTarget = recordingReturnFor
-    if (returnTarget != null) {
-        val maxAllowed = LoanCalculations.maxAllowedRepaymentMinor(
-            loanAmountMinor = returnTarget.loan.amountMinor,
-            existingRepayments = returnTarget.repayments
-        )
+    val returnTarget = recordingReturnForPerson
+    if (returnTarget != null && returnTarget.unpaidEntriesOldestFirst.isNotEmpty()) {
         RecordRepaymentSheet(
-            personName = returnTarget.loan.personName,
+            personName = returnTarget.displayName,
             currencySymbol = uiState.currencySymbol,
-            maxAllowedMinor = maxAllowed,
-            onDismiss = { recordingReturnFor = null },
-            onSave = { _, amountMinor, dateEpochDay, note ->
-                onRecordRepayment(returnTarget.loan.id, amountMinor, dateEpochDay, note)
-                recordingReturnFor = null
-            }
-        )
-    }
-
-    val deleteTarget = deletingLoan
-    if (deleteTarget != null) {
-        ConfirmDeleteDialog(
-            title = "Delete loan?",
-            message = "Remove ${deleteTarget.personName}'s loan of ${
-                MoneyUtils.formatCurrency(deleteTarget.amountMinor, uiState.currencySymbol)
-            } and its repayment history? This cannot be undone.",
-            onConfirm = {
-                onDeleteLoan(deleteTarget.id)
-                deletingLoan = null
+            unpaidEntries = returnTarget.unpaidEntriesOldestFirst,
+            onDismiss = { recordingReturnForPerson = null },
+            onSaveSingle = { _, loanId, amountMinor, dateEpochDay, note ->
+                onRecordRepayment(loanId, amountMinor, dateEpochDay, note)
+                recordingReturnForPerson = null
             },
-            onDismiss = { deletingLoan = null }
+            onSaveSplit = { allocations, dateEpochDay, note ->
+                onRecordSplitRepayments(allocations, dateEpochDay, note)
+                recordingReturnForPerson = null
+            }
         )
     }
 }
@@ -404,7 +387,7 @@ private fun DashboardSummaryCard(
 @Composable
 private fun FilterChipsRow(
     selectedFilter: LoanStatus,
-    totals: DashboardTotals,
+    counts: PeopleFilterCounts,
     onSelectFilter: (LoanStatus) -> Unit
 ) {
     val semantic = LentLogColors.semantic
@@ -414,9 +397,9 @@ private fun FilterChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         val items = listOf(
-            Triple(LoanStatus.PENDING, "Pending", totals.pendingCount),
-            Triple(LoanStatus.OVERDUE, "Overdue", totals.overdueCount),
-            Triple(LoanStatus.SETTLED, "Settled", totals.settledCount)
+            Triple(LoanStatus.PENDING, "Pending", counts.pendingPeopleCount),
+            Triple(LoanStatus.OVERDUE, "Overdue", counts.overduePeopleCount),
+            Triple(LoanStatus.SETTLED, "Settled", counts.settledPeopleCount)
         )
 
         items.forEach { (status, label, count) ->

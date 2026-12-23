@@ -4,14 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +65,7 @@ fun LoanEditorSheet(
     currencySymbol: String,
     borrowerSuggestions: List<String>,
     editingLoan: LoanRecord? = null,
+    initialPersonName: String = "",
     existingReturnedMinor: Long = 0L,
     onDismiss: () -> Unit,
     onSave: (
@@ -72,8 +80,8 @@ fun LoanEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val today = remember { DateUtils.todayEpochDay() }
 
-    var personName by rememberSaveable(editingLoan?.id) {
-        mutableStateOf(editingLoan?.personName.orEmpty())
+    var personName by rememberSaveable(editingLoan?.id, initialPersonName) {
+        mutableStateOf(editingLoan?.personName ?: initialPersonName)
     }
     var amountText by rememberSaveable(editingLoan?.id) {
         mutableStateOf(editingLoan?.let { MoneyUtils.minorToPlainInput(it.amountMinor) }.orEmpty())
@@ -108,147 +116,156 @@ fun LoanEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 16.dp)
         ) {
-            Text(
-                text = if (editingLoan == null) "Log a loan" else "Edit loan",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Stored privately on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = if (editingLoan == null) "Log a loan" else "Edit loan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Stored privately on this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-            OutlinedTextField(
-                value = personName,
-                onValueChange = {
-                    personName = it
-                    nameError = null
-                },
-                label = { Text("Person name") },
-                placeholder = { Text("e.g. Aarav") },
-                singleLine = true,
-                isError = nameError != null,
-                supportingText = nameError?.let { msg -> { Text(msg) } },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+                OutlinedTextField(
+                    value = personName,
+                    onValueChange = {
+                        personName = it
+                        nameError = null
+                    },
+                    label = { Text("Person name") },
+                    placeholder = { Text("e.g. Aarav") },
+                    singleLine = true,
+                    isError = nameError != null,
+                    supportingText = nameError?.let { msg -> { Text(msg) } },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-            if (matchingSuggestions.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    matchingSuggestions.forEach { suggestion ->
-                        AssistChip(
-                            onClick = {
-                                personName = suggestion
-                                nameError = null
-                            },
-                            label = {
-                                Text(
-                                    text = suggestion,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        )
+                if (matchingSuggestions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        matchingSuggestions.forEach { suggestion ->
+                            AssistChip(
+                                onClick = {
+                                    personName = suggestion
+                                    nameError = null
+                                },
+                                label = {
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { raw ->
-                    amountText = raw.filter { it.isDigit() || it == '.' }
-                    amountError = null
-                },
-                label = { Text("Amount") },
-                placeholder = { Text("0") },
-                prefix = {
-                    Text(
-                        text = "$currencySymbol ",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { raw ->
+                        amountText = raw.filter { it.isDigit() || it == '.' }
+                        amountError = null
+                    },
+                    label = { Text("Amount") },
+                    placeholder = { Text("0") },
+                    prefix = {
+                        Text(
+                            text = "$currencySymbol ",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                        )
+                    },
+                    singleLine = true,
+                    isError = amountError != null,
+                    supportingText = amountError?.let { msg -> { Text(msg) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    DateSelectorField(
+                        label = "Date lent",
+                        valueText = DateUtils.formatEpochDayFull(lentDateEpochDay),
+                        icon = Icons.Rounded.CalendarToday,
+                        onClick = { showLentDatePicker = true },
+                        modifier = Modifier.weight(1f)
                     )
-                },
-                singleLine = true,
-                isError = amountError != null,
-                supportingText = amountError?.let { msg -> { Text(msg) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
 
-            Spacer(modifier = Modifier.height(14.dp))
+                    DateSelectorField(
+                        label = "Due date",
+                        valueText = dueDateEpochDay?.let { DateUtils.formatEpochDayFull(it) } ?: "Optional",
+                        icon = Icons.Rounded.Event,
+                        isPlaceholder = dueDateEpochDay == null,
+                        onClick = { showDueDatePicker = true },
+                        onClear = if (dueDateEpochDay != null) {
+                            {
+                                dueDateEpochDay = null
+                                dateError = null
+                            }
+                        } else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DateSelectorField(
-                    label = "Date lent",
-                    valueText = DateUtils.formatEpochDayFull(lentDateEpochDay),
-                    icon = Icons.Rounded.CalendarToday,
-                    onClick = { showLentDatePicker = true },
-                    modifier = Modifier.weight(1f)
-                )
+                if (dateError != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = dateError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
 
-                DateSelectorField(
-                    label = "Due date",
-                    valueText = dueDateEpochDay?.let { DateUtils.formatEpochDayFull(it) } ?: "Optional",
-                    icon = Icons.Rounded.Event,
-                    isPlaceholder = dueDateEpochDay == null,
-                    onClick = { showDueDatePicker = true },
-                    onClear = if (dueDateEpochDay != null) {
-                        {
-                            dueDateEpochDay = null
-                            dateError = null
-                        }
-                    } else null,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+                Spacer(modifier = Modifier.height(14.dp))
 
-            if (dateError != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = dateError!!,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = 4.dp)
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note or reason (optional)") },
+                    placeholder = { Text("Dinner split, rent deposit…") },
+                    maxLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note or reason (optional)") },
-                placeholder = { Text("Dinner split, rent deposit…") },
-                maxLines = 3,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -259,9 +276,13 @@ fun LoanEditorSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel")
+                    Text(
+                        text = "Cancel",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
 
                 Button(
@@ -303,11 +324,13 @@ fun LoanEditorSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Text(
                         text = if (editingLoan == null) "Save loan" else "Update",
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -388,13 +411,13 @@ private fun DateSelectorField(
     OutlinedButton(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+        contentPadding = PaddingValues(
             start = 12.dp,
             end = if (onClear != null) 4.dp else 12.dp,
             top = 10.dp,
             bottom = 10.dp
         ),
-        modifier = modifier.height(58.dp)
+        modifier = modifier.heightIn(min = 58.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

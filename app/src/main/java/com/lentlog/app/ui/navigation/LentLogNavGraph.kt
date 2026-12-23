@@ -1,5 +1,6 @@
 package com.lentlog.app.ui.navigation
 
+import android.util.Base64
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -17,8 +18,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lentlog.app.data.repository.AppContainer
-import com.lentlog.app.ui.detail.LoanDetailScreen
-import com.lentlog.app.ui.detail.LoanDetailViewModel
+import com.lentlog.app.ui.detail.PersonLedgerScreen
+import com.lentlog.app.ui.detail.PersonLedgerViewModel
 import com.lentlog.app.ui.home.HomeScreen
 import com.lentlog.app.ui.home.HomeViewModel
 import com.lentlog.app.ui.settings.SettingsScreen
@@ -26,10 +27,23 @@ import com.lentlog.app.ui.settings.SettingsViewModel
 
 private object Routes {
     const val HOME = "home"
-    const val DETAIL = "detail/{loanId}"
+    const val LEDGER = "ledger/{personKeyEncoded}"
     const val SETTINGS = "settings"
 
-    fun detailRoute(loanId: Long): String = "detail/$loanId"
+    fun ledgerRoute(personKey: String): String {
+        val encoded = Base64.encodeToString(
+            personKey.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return "ledger/$encoded"
+    }
+
+    fun decodePersonKey(encoded: String): String {
+        return String(
+            Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
+            Charsets.UTF_8
+        )
+    }
 }
 
 @Composable
@@ -89,38 +103,51 @@ fun LentLogNavGraph(container: AppContainer) {
                 uiState = uiState,
                 onSelectFilter = viewModel::selectFilter,
                 onSearchQueryChange = viewModel::updateSearchQuery,
-                onOpenLoanDetail = { loanId ->
-                    navController.navigate(Routes.detailRoute(loanId))
+                onOpenPersonLedger = { personKey ->
+                    navController.navigate(Routes.ledgerRoute(personKey))
                 },
                 onOpenSettings = {
                     navController.navigate(Routes.SETTINGS)
                 },
                 onSaveLoan = viewModel::saveLoan,
-                onDeleteLoan = viewModel::deleteLoan,
-                onRecordRepayment = viewModel::recordRepayment
+                onRecordRepayment = viewModel::recordRepayment,
+                onRecordSplitRepayments = viewModel::recordSplitRepayments
             )
         }
 
         composable(
-            route = Routes.DETAIL,
-            arguments = listOf(navArgument("loanId") { type = NavType.LongType })
+            route = Routes.LEDGER,
+            arguments = listOf(navArgument("personKeyEncoded") { type = NavType.StringType })
         ) { backStackEntry ->
-            val loanId = backStackEntry.arguments?.getLong("loanId") ?: return@composable
-            val viewModel: LoanDetailViewModel = viewModel(
-                factory = LoanDetailViewModel.Factory(
-                    loanId = loanId,
+            val encodedKey = backStackEntry.arguments?.getString("personKeyEncoded") ?: return@composable
+            val personKey = Routes.decodePersonKey(encodedKey)
+            val viewModel: PersonLedgerViewModel = viewModel(
+                factory = PersonLedgerViewModel.Factory(
+                    personKey = personKey,
                     repository = container.loanRepository,
                     settingsStore = container.settingsStore
                 )
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-            LoanDetailScreen(
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        viewModel.refreshToday()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            PersonLedgerScreen(
                 uiState = uiState,
                 onNavigateBack = { navController.popBackStack() },
-                onUpdateLoan = viewModel::updateLoan,
+                onSaveLoan = viewModel::saveLoan,
                 onDeleteLoan = viewModel::deleteLoan,
                 onSaveRepayment = viewModel::saveRepayment,
+                onSaveSplitRepayments = viewModel::saveSplitRepayments,
                 onDeleteRepayment = viewModel::deleteRepayment
             )
         }

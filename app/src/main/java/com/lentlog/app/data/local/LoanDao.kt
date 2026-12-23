@@ -46,6 +46,9 @@ interface LoanDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRepayment(repayment: RepaymentEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRepayments(repayments: List<RepaymentEntity>)
+
     @Update
     suspend fun updateRepayment(repayment: RepaymentEntity)
 

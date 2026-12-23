@@ -7,7 +7,9 @@ import com.lentlog.app.data.local.LoanEntity
 import com.lentlog.app.data.local.LoanWithRepayments
 import com.lentlog.app.data.local.RepaymentEntity
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanCalculations
 import com.lentlog.app.domain.LoanSummary
+import com.lentlog.app.domain.RepaymentAllocation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -32,6 +34,12 @@ interface LoanRepository {
         id: Long?,
         loanId: Long,
         amountMinor: Long,
+        dateEpochDay: Long,
+        note: String
+    )
+
+    suspend fun saveSplitRepayments(
+        allocations: List<RepaymentAllocation>,
         dateEpochDay: Long,
         note: String
     )
@@ -71,7 +79,7 @@ class RoomLoanRepository(
         dueDateEpochDay: Long?,
         note: String
     ): Long {
-        val cleanedName = personName.trim()
+        val cleanedName = LoanCalculations.normalizeDisplayName(personName)
         val cleanedNote = note.trim()
         return if (id == null || id <= 0L) {
             loanDao.insertLoan(
@@ -138,6 +146,28 @@ class RoomLoanRepository(
                 )
             )
         }
+    }
+
+    override suspend fun saveSplitRepayments(
+        allocations: List<RepaymentAllocation>,
+        dateEpochDay: Long,
+        note: String
+    ) {
+        val validAllocations = allocations.filter { it.amountMinor > 0L }
+        if (validAllocations.isEmpty()) return
+        val cleanedNote = note.trim()
+        val baseMillis = System.currentTimeMillis()
+        val entities = validAllocations.mapIndexed { index, allocation ->
+            RepaymentEntity(
+                loanId = allocation.loanId,
+                amountMinor = allocation.amountMinor,
+                dateEpochDay = dateEpochDay,
+                note = cleanedNote,
+                // Increment by index so chronological tie-breaking stays deterministic.
+                createdAtEpochMillis = baseMillis + index
+            )
+        }
+        loanDao.insertRepayments(entities)
     }
 
     override suspend fun deleteRepaymentById(repaymentId: Long) {

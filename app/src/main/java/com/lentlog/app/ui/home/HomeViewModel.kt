@@ -8,6 +8,7 @@ import com.lentlog.app.data.repository.LoanRepository
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanCalculations
 import com.lentlog.app.domain.LoanStatus
+import com.lentlog.app.domain.RepaymentAllocation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,24 +34,27 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         summariesFlow,
-        repository.observeBorrowerNames(),
         settingsStore.settings,
         selectedFilter,
         searchQuery
-    ) { summaries, borrowerNames, settings, filter, query ->
+    ) { summaries, settings, filter, query ->
         val totals = LoanCalculations.calculateDashboardTotals(summaries)
-        val filtered = LoanCalculations.filterAndSortLoans(
-            summaries = summaries,
+        val people = LoanCalculations.groupByPerson(summaries)
+        val peopleCounts = LoanCalculations.calculatePeopleFilterCounts(people)
+        val filteredPeople = LoanCalculations.filterAndSortPeople(
+            people = people,
             filter = filter,
             searchQuery = query
         )
+        val suggestions = LoanCalculations.deduplicateBorrowerSuggestions(summaries)
         HomeUiState(
             selectedFilter = filter,
             searchQuery = query,
             currencySymbol = settings.currencySymbol,
             totals = totals,
-            filteredLoans = filtered,
-            borrowerSuggestions = borrowerNames,
+            peopleCounts = peopleCounts,
+            filteredPeople = filteredPeople,
+            borrowerSuggestions = suggestions,
             todayEpochDay = todayFlow.value,
             isLoading = false
         )
@@ -92,12 +96,6 @@ class HomeViewModel(
         }
     }
 
-    fun deleteLoan(loanId: Long) {
-        viewModelScope.launch {
-            repository.deleteLoanById(loanId)
-        }
-    }
-
     fun recordRepayment(
         loanId: Long,
         amountMinor: Long,
@@ -109,6 +107,20 @@ class HomeViewModel(
                 id = null,
                 loanId = loanId,
                 amountMinor = amountMinor,
+                dateEpochDay = dateEpochDay,
+                note = note
+            )
+        }
+    }
+
+    fun recordSplitRepayments(
+        allocations: List<RepaymentAllocation>,
+        dateEpochDay: Long,
+        note: String
+    ) {
+        viewModelScope.launch {
+            repository.saveSplitRepayments(
+                allocations = allocations,
                 dateEpochDay = dateEpochDay,
                 note = note
             )
