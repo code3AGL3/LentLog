@@ -65,6 +65,30 @@ object MoneyUtils {
         alwaysShowDecimals: Boolean = false
     ): String {
         val isNegative = amountMinor < 0L
+        val numberPart = formatAmount(
+            amountMinor = if (isNegative) {
+                if (amountMinor == Long.MIN_VALUE) Long.MAX_VALUE else -amountMinor
+            } else {
+                amountMinor
+            },
+            currencySymbol = currencySymbol,
+            alwaysShowDecimals = alwaysShowDecimals
+        )
+        val sign = if (isNegative) "−" else ""
+        return "$sign$currencySymbol$numberPart"
+    }
+
+    /**
+     * Formats integer minor units with locale-aware grouping (Indian for ₹, standard otherwise)
+     * without prepending the currency symbol—useful for compact table columns whose headers
+     * already display the symbol.
+     */
+    fun formatAmount(
+        amountMinor: Long,
+        currencySymbol: String,
+        alwaysShowDecimals: Boolean = false
+    ): String {
+        val isNegative = amountMinor < 0L
         val absMinor = if (isNegative) {
             if (amountMinor == Long.MIN_VALUE) Long.MAX_VALUE else -amountMinor
         } else {
@@ -87,7 +111,7 @@ object MoneyUtils {
         }
 
         val sign = if (isNegative) "−" else ""
-        return "$sign$currencySymbol$groupedMajor$fraction"
+        return "$sign$groupedMajor$fraction"
     }
 
     private fun formatStandardGrouping(value: Long): String {

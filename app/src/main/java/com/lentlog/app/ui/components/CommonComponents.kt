@@ -41,7 +41,8 @@ import com.lentlog.app.ui.theme.LentLogColors
 @Composable
 fun StatusBadge(
     status: LoanStatus,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val semantic = LentLogColors.semantic
     val (label, containerColor, contentColor) = when (status) {
@@ -70,8 +71,22 @@ fun StatusBadge(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            style = if (compact) {
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    lineHeight = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(0.1f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+            },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 5.dp else 10.dp,
+                vertical = if (compact) 2.dp else 4.dp
+            )
         )
     }
 }
@@ -87,21 +102,43 @@ data class OverflowMenuAction(
 fun OverflowActionMenu(
     actions: List<OverflowMenuAction>,
     contentDescription: String = "More options",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier) {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(40.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        if (compact) {
+            Surface(
+                onClick = { expanded = true },
+                color = Color.Transparent,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.size(width = 22.dp, height = 30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = contentDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        } else {
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
         DropdownMenu(

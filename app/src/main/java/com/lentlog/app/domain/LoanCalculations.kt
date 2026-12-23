@@ -400,6 +400,61 @@ object LoanCalculations {
     }
 
     /**
+     * Builds a clean, polite plain-text balance summary for sharing offline via native share sheets.
+     * Omits the current year in formatted dates and includes only unpaid entries when balance > 0.
+     */
+    fun formatPersonBalanceSummary(
+        person: PersonSummary,
+        currencySymbol: String,
+        currentYear: Int = LocalDate.now().year
+    ): String {
+        val lentTotal = MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol)
+        val paidTotal = MoneyUtils.formatCurrency(person.totalReturnedMinor, currencySymbol)
+        val balanceText = if (person.remainingMinor <= 0L) {
+            "NIL"
+        } else {
+            MoneyUtils.formatCurrency(person.remainingMinor, currencySymbol)
+        }
+
+        return buildString {
+            appendLine("LentLog Summary – ${person.displayName}")
+            append("Lent: $lentTotal | Paid: $paidTotal | Balance: $balanceText")
+
+            val unpaidEntries = person.unpaidEntriesOldestFirst
+            if (person.remainingMinor <= 0L || unpaidEntries.isEmpty()) {
+                appendLine()
+                append("All entries are settled.")
+            } else {
+                appendLine()
+                appendLine("Pending entries:")
+                unpaidEntries.forEachIndexed { index, entry ->
+                    val dateLabel = DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)
+                    val lentStr = MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol)
+                    val balStr = MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
+                    val amountsDetail = if (entry.totalReturnedMinor > 0L) {
+                        val paidStr = MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol)
+                        "Paid $paidStr, Bal $balStr"
+                    } else {
+                        "Bal $balStr"
+                    }
+                    val overdueTag = if (entry.status == LoanStatus.OVERDUE) " (Overdue)" else ""
+                    val duePart = entry.loan.dueDateEpochDay?.let { due ->
+                        " · Due ${DateUtils.formatEpochDay(due, currentYear)}"
+                    }.orEmpty()
+                    val remarkPart = entry.loan.note.trim().takeIf { it.isNotEmpty() }?.let { note ->
+                        " – $note"
+                    }.orEmpty()
+
+                    append("• $dateLabel: $lentStr ($amountsDetail)$overdueTag$duePart$remarkPart")
+                    if (index < unpaidEntries.lastIndex) {
+                        appendLine()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Validates a repayment amount when adding a new return or editing an existing one.
      * Returns the maximum allowed minor units for this repayment.
      */

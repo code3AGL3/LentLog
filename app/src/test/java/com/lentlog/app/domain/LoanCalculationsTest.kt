@@ -328,4 +328,133 @@ class LoanCalculationsTest {
         assertEquals(80000L, digest.totalActionableMinor)
         assertEquals("Kabir", digest.firstBorrowerName)
     }
+
+    @Test
+    fun formatPersonBalanceSummaryListsOnlyUnpaidEntriesAndOmitsCurrentYear() {
+        val dec19 = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 1L,
+                personName = "Mari",
+                amountMinor = 500000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 19).toEpochDay(),
+                dueDateEpochDay = null,
+                note = "House rent"
+            ),
+            listOf(
+                repayment(
+                    id = 10L,
+                    loanId = 1L,
+                    amountMinor = 500000L,
+                    dateEpochDay = LocalDate.of(2026, 12, 20).toEpochDay()
+                )
+            ),
+            today
+        )
+        val dec21 = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 2L,
+                personName = "Mari",
+                amountMinor = 130000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 21).toEpochDay(),
+                dueDateEpochDay = null,
+                note = ""
+            ),
+            listOf(
+                repayment(
+                    id = 11L,
+                    loanId = 2L,
+                    amountMinor = 100000L,
+                    dateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay()
+                )
+            ),
+            today
+        )
+        val dec23 = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 3L,
+                personName = "Mari",
+                amountMinor = 100000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 23).toEpochDay(),
+                dueDateEpochDay = null,
+                note = ""
+            ),
+            emptyList(),
+            today
+        )
+
+        val mari = LoanCalculations.groupByPerson(listOf(dec19, dec21, dec23)).single()
+        val text = LoanCalculations.formatPersonBalanceSummary(mari, "₹", currentYear = 2026)
+
+        val expected = """
+            LentLog Summary – Mari
+            Lent: ₹7,300 | Paid: ₹6,000 | Balance: ₹1,300
+            Pending entries:
+            • 21 Dec: ₹1,300 (Paid ₹1,000, Bal ₹300)
+            • 23 Dec: ₹1,000 (Bal ₹1,000)
+        """.trimIndent()
+        assertEquals(expected, text)
+    }
+
+    @Test
+    fun formatPersonBalanceSummaryMarksOverdueDueDateAndRemark() {
+        val pastYearLoan = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 1L,
+                personName = "Mari",
+                amountMinor = 200000L,
+                lentDateEpochDay = LocalDate.of(2025, 11, 10).toEpochDay(),
+                dueDateEpochDay = LocalDate.of(2026, 12, 20).toEpochDay(),
+                note = "Bike repair"
+            ),
+            emptyList(),
+            today
+        )
+
+        val mari = LoanCalculations.groupByPerson(listOf(pastYearLoan)).single()
+        val text = LoanCalculations.formatPersonBalanceSummary(mari, "₹", currentYear = 2026)
+
+        val expected = """
+            LentLog Summary – Mari
+            Lent: ₹2,000 | Paid: ₹0 | Balance: ₹2,000
+            Pending entries:
+            • 10 Nov 2025: ₹2,000 (Bal ₹2,000) (Overdue) · Due 20 Dec – Bike repair
+        """.trimIndent()
+        assertEquals(expected, text)
+    }
+
+    @Test
+    fun formatPersonBalanceSummaryShowsNilWhenFullySettled() {
+        val dec19 = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 1L,
+                personName = "Mari",
+                amountMinor = 500000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 19).toEpochDay(),
+                dueDateEpochDay = null
+            ),
+            listOf(repayment(id = 10L, loanId = 1L, amountMinor = 500000L)),
+            today
+        )
+        val dec21 = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 2L,
+                personName = "Mari",
+                amountMinor = 230000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 21).toEpochDay(),
+                dueDateEpochDay = null
+            ),
+            listOf(repayment(id = 11L, loanId = 2L, amountMinor = 230000L)),
+            today
+        )
+
+        val mari = LoanCalculations.groupByPerson(listOf(dec19, dec21)).single()
+        val text = LoanCalculations.formatPersonBalanceSummary(mari, "₹", currentYear = 2026)
+
+        val expected = """
+            LentLog Summary – Mari
+            Lent: ₹7,300 | Paid: ₹7,300 | Balance: NIL
+            All entries are settled.
+        """.trimIndent()
+        assertEquals(expected, text)
+    }
 }

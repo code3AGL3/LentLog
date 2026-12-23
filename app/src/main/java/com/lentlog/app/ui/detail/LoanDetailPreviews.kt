@@ -21,25 +21,55 @@ import java.time.LocalDate
 
 private val previewToday = LocalDate.of(2026, 12, 23).toEpochDay()
 
-private fun sampleMariPerson(): PersonSummary {
-    val dec22 = LoanCalculations.calculateLoanSummary(
+/**
+ * Mari's 3-entry example:
+ * - 19 Dec: Lent ₹5,000, Paid ₹5,000 -> Bal NIL (Settled)
+ * - 21 Dec: Lent ₹1,300, Paid ₹1,000 -> Bal ₹300 (Pending)
+ * - 23 Dec: Lent ₹1,000, Paid ₹0     -> Bal ₹1,000 (Pending)
+ * Total: Lent ₹7,300 | Paid ₹6,000 | Balance ₹1,300 (Pending)
+ */
+private fun sampleMariThreeEntries(): PersonSummary {
+    val dec19 = LoanCalculations.calculateLoanSummary(
         loan = LoanRecord(
             id = 1L,
             personName = "Mari",
-            amountMinor = 100000L, // ₹1,000
-            lentDateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
-            dueDateEpochDay = LocalDate.of(2026, 12, 29).toEpochDay(),
-            note = "Sons birthday",
+            amountMinor = 500000L,
+            lentDateEpochDay = LocalDate.of(2026, 12, 19).toEpochDay(),
+            dueDateEpochDay = null,
+            note = "House rent",
             createdAtEpochMillis = 1_000L
         ),
         repayments = listOf(
             RepaymentRecord(
-                id = 10L,
+                id = 101L,
                 loanId = 1L,
+                amountMinor = 500000L,
+                dateEpochDay = LocalDate.of(2026, 12, 20).toEpochDay(),
+                note = "UPI full return",
+                createdAtEpochMillis = 4_000L
+            )
+        ),
+        todayEpochDay = previewToday
+    )
+
+    val dec21 = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 2L,
+            personName = "Mari",
+            amountMinor = 130000L,
+            lentDateEpochDay = LocalDate.of(2026, 12, 21).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2026, 12, 29).toEpochDay(),
+            note = "Sons birthday",
+            createdAtEpochMillis = 2_000L
+        ),
+        repayments = listOf(
+            RepaymentRecord(
+                id = 102L,
+                loanId = 2L,
                 amountMinor = 100000L,
-                dateEpochDay = LocalDate.of(2026, 12, 23).toEpochDay(),
-                note = "UPI transfer",
-                createdAtEpochMillis = 3_000L
+                dateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
+                note = "Cash",
+                createdAtEpochMillis = 5_000L
             )
         ),
         todayEpochDay = previewToday
@@ -47,57 +77,35 @@ private fun sampleMariPerson(): PersonSummary {
 
     val dec23 = LoanCalculations.calculateLoanSummary(
         loan = LoanRecord(
-            id = 2L,
-            personName = "Mari",
-            amountMinor = 50000L, // ₹500
-            lentDateEpochDay = LocalDate.of(2026, 12, 23).toEpochDay(),
-            dueDateEpochDay = null,
-            note = "More for Sons birthday",
-            createdAtEpochMillis = 2_000L
-        ),
-        repayments = emptyList(),
-        todayEpochDay = previewToday
-    )
-
-    return LoanCalculations.groupByPerson(listOf(dec22, dec23)).first()
-}
-
-private fun sampleMariUnpaidEntries() = listOf(
-    LoanCalculations.calculateLoanSummary(
-        loan = LoanRecord(
-            id = 1L,
+            id = 3L,
             personName = "Mari",
             amountMinor = 100000L,
-            lentDateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
-            dueDateEpochDay = LocalDate.of(2026, 12, 29).toEpochDay(),
-            note = "Sons birthday",
-            createdAtEpochMillis = 1_000L
-        ),
-        repayments = emptyList(),
-        todayEpochDay = previewToday
-    ),
-    LoanCalculations.calculateLoanSummary(
-        loan = LoanRecord(
-            id = 2L,
-            personName = "Mari",
-            amountMinor = 50000L,
             lentDateEpochDay = LocalDate.of(2026, 12, 23).toEpochDay(),
             dueDateEpochDay = null,
-            note = "More for Sons birthday",
-            createdAtEpochMillis = 2_000L
+            note = "Groceries",
+            createdAtEpochMillis = 3_000L
         ),
         repayments = emptyList(),
         todayEpochDay = previewToday
     )
-)
 
-@Preview(name = "Person Ledger - Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
+    return LoanCalculations.groupByPerson(listOf(dec19, dec21, dec23)).first()
+}
+
+private fun sampleMariUnpaidEntries() = sampleMariThreeEntries().unpaidEntriesOldestFirst
+
+@Preview(
+    name = "Person Ledger 360dp - Light",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_NO
+)
 @Composable
-private fun PersonLedgerLightPreview() {
+private fun PersonLedger360LightPreview() {
     LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
         PersonLedgerScreen(
             uiState = PersonLedgerUiState(
-                person = sampleMariPerson(),
+                person = sampleMariThreeEntries(),
                 currencySymbol = "₹",
                 borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
                 todayEpochDay = previewToday,
@@ -113,13 +121,45 @@ private fun PersonLedgerLightPreview() {
     }
 }
 
-@Preview(name = "Person Ledger - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "Person Ledger 412dp - Light",
+    showBackground = true,
+    widthDp = 412,
+    uiMode = Configuration.UI_MODE_NIGHT_NO
+)
+@Composable
+private fun PersonLedger412LightPreview() {
+    LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleMariThreeEntries(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger 360dp - Dark",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
 @Composable
 private fun PersonLedgerDarkPreview() {
     LentLogTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
         PersonLedgerScreen(
             uiState = PersonLedgerUiState(
-                person = sampleMariPerson(),
+                person = sampleMariThreeEntries(),
                 currencySymbol = "₹",
                 borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
                 todayEpochDay = previewToday,
