@@ -2,6 +2,14 @@
 
 A clean, minimal, offline-first Android app for tracking money you've lent and partial or full repayments — with no backend, no login, no cloud sync, no analytics, and no ads.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" width="250" alt="LentLog home screen" />
+  <img src="docs/screenshots/ledger.jpg" width="250" alt="LentLog person ledger screen" />
+  <img src="docs/screenshots/settings.jpg" width="250" alt="LentLog settings screen" />
+</p>
+
 ## Features
 - **Overview Dashboard**: Summary card displaying Total Pending, Total Returned, and Overdue count, paired with a search bar and segmented filter chips (**Pending**, **Overdue**, **Settled**).
 - **Add & Edit Loans**: Modal bottom sheet with borrower-name autocomplete from previous entries, exact currency input, lent date picker, optional expected return date picker, optional note, and inline validation.
