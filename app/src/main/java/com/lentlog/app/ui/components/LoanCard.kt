@@ -126,20 +126,8 @@ fun PersonSummaryCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatusBadge(status = person.status)
-                        Text(
-                            text = entrySummaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(5.dp))
+                    StatusBadge(status = person.status)
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -167,8 +155,19 @@ fun PersonSummaryCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = entrySummaryText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+
             if (person.isPartiallyRepaid) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(
                     progress = { person.repaymentProgress },
                     modifier = Modifier
@@ -177,7 +176,9 @@ fun PersonSummaryCard(
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
                     color = if (isOverdue) semantic.overdue else semantic.settled,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
                 )
             }
 
@@ -363,7 +364,9 @@ fun LoanCard(
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
                     color = if (isOverdue) semantic.overdue else semantic.settled,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
                 )
             }
 

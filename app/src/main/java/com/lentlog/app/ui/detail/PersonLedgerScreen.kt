@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,12 +97,12 @@ import java.time.LocalDate
 private object LedgerTableSpec {
     val CardHorizontalPadding = 8.dp
     val ColumnGap = 4.dp
-    const val DateWeight = 0.95f
-    const val LentWeight = 0.95f
-    const val PaidWeight = 0.95f
-    const val BalWeight = 0.95f
-    const val StatusWeight = 1.15f
-    const val RemarkWeight = 0.95f
+    const val DateWeight = 0.78f
+    const val LentWeight = 0.84f
+    const val PaidWeight = 0.84f
+    const val BalWeight = 0.84f
+    const val StatusWeight = 1.12f
+    const val RemarkWeight = 1.48f
     val MenuWidth = 22.dp
 
     val HeaderFontSize = 9.5.sp
@@ -160,6 +162,7 @@ fun PersonLedgerScreen(
     var viewingEntryId by remember { mutableStateOf<Long?>(null) }
     var deletingLoan by remember { mutableStateOf<LoanSummary?>(null) }
     var deletingRepaymentItem by remember { mutableStateOf<PersonRepaymentItem?>(null) }
+    var sortNewestFirst by rememberSaveable { mutableStateOf(false) }
 
     val person = uiState.person
     val viewingEntry = remember(person, viewingEntryId) {
@@ -288,22 +291,62 @@ fun PersonLedgerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Entries",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${person.entryCount} ${if (person.entryCount == 1) "entry" else "entries"}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Entries",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "· ${person.entryCount}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (person.entryCount > 1) {
+                            Surface(
+                                onClick = { sortNewestFirst = !sortNewestFirst },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapVert,
+                                        contentDescription = "Toggle entry sort order",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (sortNewestFirst) "Newest first" else "Oldest first",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 item(key = "ledger_table") {
+                    val displayedEntries = remember(person.entries, sortNewestFirst) {
+                        if (sortNewestFirst) person.entries.reversed() else person.entries
+                    }
                     PersonLedgerTable(
                         person = person,
+                        entries = displayedEntries,
                         currencySymbol = uiState.currencySymbol,
                         currentYear = currentYear,
                         onRowClick = { entry -> viewingEntryId = entry.loan.id },
@@ -564,7 +607,9 @@ private fun PersonLedgerSummaryCard(
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
                 color = if (isOverdue) semantic.overdue else semantic.settled,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -665,6 +710,7 @@ private fun PersonLedgerSummaryCard(
 @Composable
 private fun PersonLedgerTable(
     person: PersonSummary,
+    entries: List<LoanSummary>,
     currencySymbol: String,
     currentYear: Int,
     onRowClick: (LoanSummary) -> Unit,
@@ -703,7 +749,7 @@ private fun PersonLedgerTable(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Entry rows
-            person.entries.forEachIndexed { index, entry ->
+            entries.forEachIndexed { index, entry ->
                 val isSettled = entry.status == LoanStatus.SETTLED
                 val isOverdue = entry.status == LoanStatus.OVERDUE
                 val mutedContent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
@@ -858,7 +904,7 @@ private fun PersonLedgerTable(
                     )
                 }
 
-                if (index < person.entries.lastIndex) {
+                if (index < entries.lastIndex) {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
@@ -872,7 +918,7 @@ private fun PersonLedgerTable(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(horizontal = LedgerTableSpec.CardHorizontalPadding, vertical = 9.dp),
+                    .padding(horizontal = LedgerTableSpec.CardHorizontalPadding, vertical = 11.dp),
                 horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
