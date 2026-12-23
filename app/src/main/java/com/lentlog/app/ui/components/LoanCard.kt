@@ -55,7 +55,7 @@ fun PersonSummaryCard(
 
     val amountColor = when (person.status) {
         LoanStatus.SETTLED -> semantic.settled
-        LoanStatus.OVERDUE -> semantic.overdue
+        LoanStatus.OVERDUE -> MaterialTheme.colorScheme.onSurface
         LoanStatus.PENDING -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -175,7 +175,7 @@ fun PersonSummaryCard(
                         .padding(end = 12.dp)
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = if (isOverdue) semantic.overdue else semantic.settled,
+                    color = semantic.settled,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     gapSize = 0.dp,
                     drawStopIndicator = {}
@@ -363,7 +363,7 @@ fun LoanCard(
                         .padding(end = 12.dp)
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = if (isOverdue) semantic.overdue else semantic.settled,
+                    color = semantic.settled,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     gapSize = 0.dp,
                     drawStopIndicator = {}

@@ -554,11 +554,10 @@ private fun PersonLedgerSummaryCard(
     onRecordReturn: () -> Unit
 ) {
     val semantic = LentLogColors.semantic
-    val isOverdue = person.status == LoanStatus.OVERDUE
 
     val balanceColor = when (person.status) {
         LoanStatus.SETTLED -> semantic.settled
-        LoanStatus.OVERDUE -> semantic.overdue
+        LoanStatus.OVERDUE -> MaterialTheme.colorScheme.onSurface
         LoanStatus.PENDING -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -606,7 +605,7 @@ private fun PersonLedgerSummaryCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = if (isOverdue) semantic.overdue else semantic.settled,
+                color = semantic.settled,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 gapSize = 0.dp,
                 drawStopIndicator = {}
@@ -949,10 +948,10 @@ private fun PersonLedgerTable(
                     } else {
                         MoneyUtils.formatAmount(person.remainingMinor, currencySymbol)
                     },
-                    color = when {
-                        person.remainingMinor == 0L -> semantic.settled
-                        person.overdueCount > 0 -> semantic.overdue
-                        else -> MaterialTheme.colorScheme.onSurface
+                    color = if (person.remainingMinor == 0L) {
+                        semantic.settled
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
                     },
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.End,
