@@ -74,6 +74,22 @@ class SettingsViewModel(
         }
     }
 
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAppLockEnabled(enabled)
+            showStatus(
+                if (enabled) "App lock enabled." else "App lock turned off.",
+                error = false
+            )
+        }
+    }
+
+    fun setAppLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsStore.setAppLockTimeoutSeconds(seconds)
+        }
+    }
+
     fun setRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setRemindersEnabled(enabled)

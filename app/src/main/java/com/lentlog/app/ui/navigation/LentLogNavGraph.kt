@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.data.repository.AppContainer
+import com.lentlog.app.ui.changelog.ChangelogScreen
 import com.lentlog.app.ui.detail.PersonLedgerScreen
 import com.lentlog.app.ui.detail.PersonLedgerViewModel
 import com.lentlog.app.ui.home.HomeScreen
@@ -35,6 +36,7 @@ private object Routes {
     const val HOME = "home"
     const val LEDGER = "ledger/{personKeyEncoded}"
     const val SETTINGS = "settings"
+    const val CHANGELOG = "changelog"
 
     fun ledgerRoute(personKey: String): String {
         val encoded = Base64.encodeToString(
@@ -56,15 +58,25 @@ private object Routes {
 fun LentLogNavGraph(
     container: AppContainer,
     currentSettings: UserSettings = UserSettings(),
-    startInSetup: Boolean = false
+    startInSetup: Boolean = false,
+    startInChangelog: Boolean = false,
+    currentVersionCode: Int = 0,
+    currentVersionName: String = "",
+    onSetupFinished: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    val startRoute = when {
+        startInSetup -> Routes.SETUP
+        startInChangelog -> Routes.CHANGELOG
+        else -> Routes.HOME
+    }
+
     NavHost(
         navController = navController,
-        startDestination = if (startInSetup) Routes.SETUP else Routes.HOME,
+        startDestination = startRoute,
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -107,7 +119,12 @@ fun LentLogNavGraph(
                 },
                 onFinishSetup = {
                     coroutineScope.launch {
-                        container.settingsStore.setHasCompletedSetup(true)
+                        // Mark current version seen on fresh install so What's New doesn't appear right after setup.
+                        container.settingsStore.completeSetupAndMarkVersionSeen(
+                            versionCode = currentVersionCode,
+                            versionName = currentVersionName
+                        )
+                        onSetupFinished()
                         navController.navigate(Routes.HOME) {
                             popUpTo(0) { inclusive = true }
                             launchSingleTop = true
@@ -208,6 +225,8 @@ fun LentLogNavGraph(
                 onToggleDynamicColor = viewModel::setDynamicColor,
                 onToggleReminders = viewModel::setRemindersEnabled,
                 onNotificationPermissionDenied = viewModel::notifyPermissionDenied,
+                onToggleAppLock = viewModel::setAppLockEnabled,
+                onSelectAppLockTimeout = viewModel::setAppLockTimeoutSeconds,
                 onExportBackup = { format, uri ->
                     viewModel.exportBackup(context.contentResolver, uri, format)
                 },
@@ -217,9 +236,27 @@ fun LentLogNavGraph(
                 onConfirmImport = viewModel::confirmImport,
                 onDismissImport = viewModel::dismissPendingImport,
                 onStatusMessageShown = viewModel::clearStatusMessage,
+                onOpenChangelog = {
+                    navController.navigate(Routes.CHANGELOG) {
+                        launchSingleTop = true
+                    }
+                },
                 onReplaySetup = {
                     navController.navigate(Routes.SETUP) {
                         launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(Routes.CHANGELOG) {
+            ChangelogScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
             )

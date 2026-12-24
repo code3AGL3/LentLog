@@ -18,30 +18,47 @@ object LauncherIconManager {
     private const val KEY_LAST_NIGHT_MODE = "last_night_mode"
 
     @Volatile
-    private var suppressNextIconSwap: Boolean = false
+    private var suppressIconSwap: Boolean = false
+
+    @Volatile
+    private var suppressAppLock: Boolean = false
 
     /**
-     * Suppresses the next `onStop()` launcher icon swap while an in-app flow opens an external
-     * system Activity (file picker, share chooser, or permission dialog).
+     * Suppresses the next `onStop()` launcher icon swap AND prevents App Lock from falsely
+     * re-locking while an in-app flow opens an external system Activity (file picker, share sheet,
+     * permission prompt, or biometric prompt).
      */
-    fun suppressNextStop() {
-        suppressNextIconSwap = true
+    fun suppressNextExternalLaunch() {
+        suppressIconSwap = true
+        suppressAppLock = true
     }
 
-    /**
-     * Returns true and clears the flag if the current `onStop()` should skip swapping aliases.
-     */
-    fun consumeSuppressNextStop(): Boolean {
-        val shouldSuppress = suppressNextIconSwap
-        suppressNextIconSwap = false
+    /** Backwards-compatible alias for [suppressNextExternalLaunch]. */
+    fun suppressNextStop() {
+        suppressNextExternalLaunch()
+    }
+
+    /** Returns true and clears the icon-swap flag if the current `onStop()` should skip swapping aliases. */
+    fun consumeSuppressIconSwap(): Boolean {
+        val shouldSuppress = suppressIconSwap
+        suppressIconSwap = false
         return shouldSuppress
     }
 
-    /**
-     * Clears any leftover suppression flag (e.g., on `onResume()` or failed Activity launch).
-     */
+    /** Backwards-compatible alias for [consumeSuppressIconSwap]. */
+    fun consumeSuppressNextStop(): Boolean = consumeSuppressIconSwap()
+
+    /** Returns true and clears the app-lock flag if the current `onStop()` came from an in-app external launch. */
+    fun consumeSuppressAppLock(): Boolean {
+        val shouldSuppress = suppressAppLock
+        suppressAppLock = false
+        return shouldSuppress
+    }
+
+    /** Clears any leftover suppression flags (e.g., on `onResume()` or failed Activity launch). */
     fun clearSuppress() {
-        suppressNextIconSwap = false
+        suppressIconSwap = false
+        suppressAppLock = false
     }
 
     /**

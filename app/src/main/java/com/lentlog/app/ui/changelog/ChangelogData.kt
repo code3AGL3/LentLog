@@ -1,0 +1,77 @@
+package com.lentlog.app.ui.changelog
+
+// IMPORTANT: Whenever you bump `versionName` in app/build.gradle.kts, prepend a new entry
+// at the top of `CHANGELOG_ENTRIES` so users upgrading see the latest "What's New" summary once.
+
+data class ChangelogEntry(
+    val versionName: String,
+    val releaseDate: String,
+    val newFeatures: List<String>,
+    val fixes: List<String> = emptyList()
+)
+
+object ChangelogData {
+    val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            versionName = "0.1.4-test.1",
+            releaseDate = "24 Dec 2026",
+            newFeatures = listOf(
+                "One-tap offline PDF statement per person (multi-page A4 with Share PDF and Save PDF copy).",
+                "Optional Biometric / Device PIN App Lock with Immediately, 1 min, or 5 min auto-lock timeout.",
+                "Automatic \"What's New\" summary after updates and full Changelog history in Settings."
+            ),
+            fixes = listOf(
+                "Shared external-launch guard prevents both launcher icon swaps and false app re-locks across file pickers, share sheets, and permission prompts."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.1",
+            releaseDate = "23 Dec 2026",
+            newFeatures = listOf(
+                "Light & dark auto-switching in-app logo and adaptive launcher icons.",
+                "3-screen first-run setup guide covering Welcome, Default Currency, and Color Mode."
+            ),
+            fixes = listOf(
+                "Fixed theme-switch crash by handling uiMode in-place and deduplicating API 31+ night-mode sync.",
+                "Skipped launcher icon swaps during SAF file pickers, share sheets, and permission prompts.",
+                "Fixed truncated due-date subtitles (e.g., \"Due 30 Dec\") in the person ledger table.",
+                "Used neutral text tint instead of green when paid/returned total is 0.",
+                "Restricted \"Replay setup guide\" to debug/test builds."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.0",
+            releaseDate = "23 Dec 2026",
+            newFeatures = listOf(
+                "100% offline lending ledger built with Kotlin, Jetpack Compose, Material 3, and Room.",
+                "Person-wise grouping on Home with tabular ledger table, Balance/NIL column, and Share balance summary.",
+                "Partial repayments with per-entry selection and oldest-first auto-splitting.",
+                "Local JSON and CSV backup/restore via Android Storage Access Framework.",
+                "Optional daily WorkManager due-date notifications (permission requested only when enabled).",
+                "Light/Dark/System themes with Material You dynamic color toggle and 7 supported currencies."
+            ),
+            fixes = listOf(
+                "Keyboard-safe scrollable bottom sheets preventing clipped action buttons.",
+                "Continuous green repayment progress bars with coral-red accents scoped strictly to overdue items."
+            )
+        )
+    )
+
+    val latest: ChangelogEntry
+        get() = entries.first()
+
+    /**
+     * Pure JVM helper deciding whether to automatically display the "What's New" screen.
+     * Brand-new installs skip it because setup completes with the current version marked seen.
+     */
+    fun shouldShowWhatsNew(
+        hasCompletedSetup: Boolean,
+        currentVersionCode: Int,
+        currentVersionName: String,
+        lastSeenVersionCode: Int,
+        lastSeenVersionName: String?
+    ): Boolean {
+        if (!hasCompletedSetup) return false
+        return currentVersionCode > lastSeenVersionCode || currentVersionName != lastSeenVersionName
+    }
+}

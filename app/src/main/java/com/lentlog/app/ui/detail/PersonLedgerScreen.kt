@@ -2,6 +2,9 @@ package com.lentlog.app.ui.detail
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ShareCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +32,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,6 +88,7 @@ import com.lentlog.app.domain.PersonRepaymentItem
 import com.lentlog.app.domain.PersonSummary
 import com.lentlog.app.domain.RepaymentAllocation
 import com.lentlog.app.domain.RepaymentRecord
+import com.lentlog.app.domain.StatementPdfHelpers
 import com.lentlog.app.ui.components.ConfirmDeleteDialog
 import com.lentlog.app.ui.components.EmptyStateView
 import com.lentlog.app.ui.components.OverflowActionMenu
@@ -88,7 +98,9 @@ import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
 import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
@@ -164,10 +176,38 @@ fun PersonLedgerScreen(
     var deletingLoan by remember { mutableStateOf<LoanSummary?>(null) }
     var deletingRepaymentItem by remember { mutableStateOf<PersonRepaymentItem?>(null) }
     var sortNewestFirst by rememberSaveable { mutableStateOf(false) }
+    var showShareMenu by remember { mutableStateOf(false) }
+    var isExportingPdf by remember { mutableStateOf(false) }
 
     val person = uiState.person
     val viewingEntry = remember(person, viewingEntryId) {
         viewingEntryId?.let { id -> person?.entries?.firstOrNull { it.loan.id == id } }
+    }
+
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val target = person ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            isExportingPdf = true
+            try {
+                withContext(Dispatchers.IO) {
+                    StatementPdfGenerator.writeToUri(
+                        context = context,
+                        destinationUri = uri,
+                        person = target,
+                        currencySymbol = uiState.currencySymbol,
+                        currentYear = currentYear
+                    )
+                }
+                snackbarHostState.showSnackbar("PDF statement saved.")
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("Could not save PDF: ${e.message ?: "unknown error"}")
+            } finally {
+                isExportingPdf = false
+            }
+        }
     }
 
     Scaffold(
@@ -196,33 +236,136 @@ fun PersonLedgerScreen(
                     },
                     actions = {
                         if (person != null) {
-                            IconButton(
-                                onClick = {
-                                    val shareText = LoanCalculations.formatPersonBalanceSummary(
-                                        person = person,
-                                        currencySymbol = uiState.currencySymbol,
-                                        currentYear = currentYear
-                                    )
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, "LentLog Summary – ${person.displayName}")
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    try {
-                                        LauncherIconManager.suppressNextStop()
-                                        context.startActivity(Intent.createChooser(sendIntent, "Share balance"))
-                                    } catch (_: ActivityNotFoundException) {
-                                        LauncherIconManager.clearSuppress()
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("No app available to share this summary")
-                                        }
+                            Box {
+                                IconButton(
+                                    onClick = { if (!isExportingPdf) showShareMenu = true },
+                                    enabled = !isExportingPdf
+                                ) {
+                                    if (isExportingPdf) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Share or export statement"
+                                        )
                                     }
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
-                                    contentDescription = "Share balance"
-                                )
+
+                                DropdownMenu(
+                                    expanded = showShareMenu,
+                                    onDismissRequest = { showShareMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Share PDF statement") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PictureAsPdf,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            showShareMenu = false
+                                            coroutineScope.launch {
+                                                isExportingPdf = true
+                                                try {
+                                                    val (_, uri) = withContext(Dispatchers.IO) {
+                                                        StatementPdfGenerator.generateToCache(
+                                                            context = context,
+                                                            person = person,
+                                                            currencySymbol = uiState.currencySymbol,
+                                                            currentYear = currentYear
+                                                        )
+                                                    }
+                                                    LauncherIconManager.suppressNextExternalLaunch()
+                                                    try {
+                                                        ShareCompat.IntentBuilder(context)
+                                                            .setType("application/pdf")
+                                                            .setStream(uri)
+                                                            .setSubject("LentLog Statement – ${person.displayName}")
+                                                            .setChooserTitle("Share PDF statement")
+                                                            .startChooser()
+                                                    } catch (_: ActivityNotFoundException) {
+                                                        LauncherIconManager.clearSuppress()
+                                                        snackbarHostState.showSnackbar("No app available to share PDF")
+                                                    }
+                                                } catch (e: Exception) {
+                                                    LauncherIconManager.clearSuppress()
+                                                    snackbarHostState.showSnackbar(
+                                                        "Could not create PDF: ${e.message ?: "unknown error"}"
+                                                    )
+                                                } finally {
+                                                    isExportingPdf = false
+                                                }
+                                            }
+                                        }
+                                    )
+
+                                    DropdownMenuItem(
+                                        text = { Text("Save PDF copy") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SaveAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            showShareMenu = false
+                                            val filename = StatementPdfHelpers.sanitizePdfFilename(
+                                                person.displayName,
+                                                LocalDate.ofEpochDay(uiState.todayEpochDay)
+                                            )
+                                            LauncherIconManager.suppressNextExternalLaunch()
+                                            try {
+                                                savePdfLauncher.launch(filename)
+                                            } catch (e: Exception) {
+                                                LauncherIconManager.clearSuppress()
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        "Could not open file saver: ${e.message ?: "unavailable"}"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
+
+                                    DropdownMenuItem(
+                                        text = { Text("Share text summary") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Description,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            showShareMenu = false
+                                            val shareText = LoanCalculations.formatPersonBalanceSummary(
+                                                person = person,
+                                                currencySymbol = uiState.currencySymbol,
+                                                currentYear = currentYear
+                                            )
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, "LentLog Summary – ${person.displayName}")
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            try {
+                                                LauncherIconManager.suppressNextExternalLaunch()
+                                                context.startActivity(Intent.createChooser(sendIntent, "Share balance"))
+                                            } catch (_: ActivityNotFoundException) {
+                                                LauncherIconManager.clearSuppress()
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar("No app available to share this summary")
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     },
