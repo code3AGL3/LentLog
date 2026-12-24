@@ -65,7 +65,22 @@ private fun sampleHomeUiState(filter: LoanStatus = LoanStatus.PENDING): HomeUiSt
         todayEpochDay = previewToday
     )
 
-    val all = listOf(mariDec22, mariDec23, rohan)
+    val priyaBorrowed = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 4L,
+            personName = "Priya",
+            amountMinor = 250000L, // ₹2,500
+            lentDateEpochDay = previewToday - 7,
+            dueDateEpochDay = previewToday + 4,
+            note = "Train tickets",
+            createdAtEpochMillis = 5_000L,
+            direction = com.lentlog.app.domain.LoanDirection.BORROWED
+        ),
+        repayments = emptyList(),
+        todayEpochDay = previewToday
+    )
+
+    val all = listOf(mariDec22, mariDec23, rohan, priyaBorrowed)
     val people = LoanCalculations.groupByPerson(all)
 
     return HomeUiState(
@@ -87,10 +102,11 @@ private fun HomeScreenLightPreview() {
         HomeScreen(
             uiState = sampleHomeUiState(LoanStatus.PENDING),
             onSelectFilter = {},
+            onSelectDirectionFilter = {},
             onSearchQueryChange = {},
             onOpenPersonLedger = {},
             onOpenSettings = {},
-            onSaveLoan = { _, _, _, _, _, _ -> },
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
             onRecordRepayment = { _, _, _, _ -> },
             onRecordSplitRepayments = { _, _, _ -> }
         )
@@ -104,10 +120,11 @@ private fun HomeScreenDarkPreview() {
         HomeScreen(
             uiState = sampleHomeUiState(LoanStatus.OVERDUE),
             onSelectFilter = {},
+            onSelectDirectionFilter = {},
             onSearchQueryChange = {},
             onOpenPersonLedger = {},
             onOpenSettings = {},
-            onSaveLoan = { _, _, _, _, _, _ -> },
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
             onRecordRepayment = { _, _, _, _ -> },
             onRecordSplitRepayments = { _, _, _ -> }
         )

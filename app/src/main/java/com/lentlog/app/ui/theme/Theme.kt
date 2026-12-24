@@ -25,7 +25,10 @@ data class SemanticColors(
     val onOverdueContainer: Color,
     val pending: Color,
     val pendingContainer: Color,
-    val onPendingContainer: Color
+    val onPendingContainer: Color,
+    val borrowed: Color,
+    val borrowedContainer: Color,
+    val onBorrowedContainer: Color
 )
 
 private val LightSemanticColors = SemanticColors(
@@ -37,7 +40,10 @@ private val LightSemanticColors = SemanticColors(
     onOverdueContainer = OnOverdueContainerLight,
     pending = PendingAmberLight,
     pendingContainer = PendingContainerLight,
-    onPendingContainer = OnPendingContainerLight
+    onPendingContainer = OnPendingContainerLight,
+    borrowed = PendingAmberLight,
+    borrowedContainer = PendingContainerLight,
+    onBorrowedContainer = OnPendingContainerLight
 )
 
 private val DarkSemanticColors = SemanticColors(
@@ -49,7 +55,10 @@ private val DarkSemanticColors = SemanticColors(
     onOverdueContainer = OnOverdueContainerDark,
     pending = PendingAmberDark,
     pendingContainer = PendingContainerDark,
-    onPendingContainer = OnPendingContainerDark
+    onPendingContainer = OnPendingContainerDark,
+    borrowed = PendingAmberDark,
+    borrowedContainer = PendingContainerDark,
+    onBorrowedContainer = OnPendingContainerDark
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }

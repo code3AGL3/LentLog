@@ -32,13 +32,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,13 +49,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lentlog.app.domain.DashboardTotals
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
 import com.lentlog.app.domain.MoneyUtils
 import com.lentlog.app.domain.PeopleFilterCounts
+import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.PersonSummary
 import com.lentlog.app.domain.RepaymentAllocation
 import com.lentlog.app.ui.components.EmptyStateView
@@ -67,6 +73,7 @@ import com.lentlog.app.ui.theme.LentLogColors
 fun HomeScreen(
     uiState: HomeUiState,
     onSelectFilter: (LoanStatus) -> Unit,
+    onSelectDirectionFilter: (PersonDirectionFilter) -> Unit = {},
     onSearchQueryChange: (String) -> Unit,
     onOpenPersonLedger: (personKey: String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -76,7 +83,8 @@ fun HomeScreen(
         amountMinor: Long,
         lentDateEpochDay: Long,
         dueDateEpochDay: Long?,
-        note: String
+        note: String,
+        direction: LoanDirection
     ) -> Unit,
     onRecordRepayment: (loanId: Long, amountMinor: Long, dateEpochDay: Long, note: String) -> Unit,
     onRecordSplitRepayments: (
@@ -90,6 +98,7 @@ fun HomeScreen(
 
     var showLoanEditor by remember { mutableStateOf(false) }
     var prefillPersonName by remember { mutableStateOf("") }
+    var prefillDirection by remember { mutableStateOf(LoanDirection.LENT) }
     var recordingReturnForPerson by remember { mutableStateOf<PersonSummary?>(null) }
 
     Scaffold(
@@ -123,6 +132,11 @@ fun HomeScreen(
             FloatingActionButton(
                 onClick = {
                     prefillPersonName = ""
+                    prefillDirection = if (uiState.selectedDirectionFilter == PersonDirectionFilter.BORROWED) {
+                        LoanDirection.BORROWED
+                    } else {
+                        LoanDirection.LENT
+                    }
                     showLoanEditor = true
                 },
                 shape = RoundedCornerShape(18.dp),
@@ -131,7 +145,7 @@ fun HomeScreen(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
-                    contentDescription = "Log new loan"
+                    contentDescription = "Log new entry"
                 )
             }
         }
@@ -199,6 +213,27 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        PersonDirectionFilter.entries.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = uiState.selectedDirectionFilter == option,
+                                onClick = { onSelectDirectionFilter(option) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = PersonDirectionFilter.entries.size
+                                ),
+                                label = {
+                                    Text(
+                                        text = option.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -213,7 +248,7 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "$openLoanCount open ${if (openLoanCount == 1) "loan" else "loans"}",
+                            text = "$openLoanCount open ${if (openLoanCount == 1) "entry" else "entries"}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum"
                             ),
@@ -231,6 +266,11 @@ fun HomeScreen(
 
             if (uiState.filteredPeople.isEmpty() && !uiState.isLoading) {
                 item(key = "empty_state") {
+                    val directionNoun = when (uiState.selectedDirectionFilter) {
+                        PersonDirectionFilter.ALL -> "entries"
+                        PersonDirectionFilter.LENT -> "lent entries"
+                        PersonDirectionFilter.BORROWED -> "borrowed entries"
+                    }
                     val (icon, title, subtitle) = when {
                         uiState.searchQuery.isNotBlank() -> Triple(
                             Icons.Rounded.Search,
@@ -240,22 +280,22 @@ fun HomeScreen(
                         !uiState.hasAnyLoans -> Triple(
                             Icons.AutoMirrored.Rounded.ReceiptLong,
                             "Your ledger is empty",
-                            "Tap + to log money you've lent to someone. Everything stays offline on your phone."
+                            "Tap + to log money you've lent or borrowed. Everything stays offline on your phone."
                         )
                         uiState.selectedFilter == LoanStatus.OVERDUE -> Triple(
                             Icons.Rounded.CheckCircleOutline,
                             "Nothing overdue",
-                            "You're all caught up on expected return dates."
+                            "You're all caught up on expected return dates for $directionNoun."
                         )
                         uiState.selectedFilter == LoanStatus.PENDING -> Triple(
                             Icons.Rounded.CheckCircleOutline,
                             "No pending balances",
-                            "People with remaining balances will appear here."
+                            "People with remaining $directionNoun will appear here."
                         )
                         else -> Triple(
                             Icons.AutoMirrored.Rounded.ReceiptLong,
                             "No settled ledgers yet",
-                            "People move here automatically once all their entries are repaid."
+                            "People move here automatically once all their $directionNoun are settled."
                         )
                     }
                     EmptyStateView(
@@ -276,6 +316,15 @@ fun HomeScreen(
                         onClick = { onOpenPersonLedger(person.personKey) },
                         onAddLoanForPerson = {
                             prefillPersonName = person.displayName
+                            prefillDirection = when (uiState.selectedDirectionFilter) {
+                                PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+                                PersonDirectionFilter.LENT -> LoanDirection.LENT
+                                PersonDirectionFilter.ALL -> if (person.hasBorrowed && !person.hasLent) {
+                                    LoanDirection.BORROWED
+                                } else {
+                                    LoanDirection.LENT
+                                }
+                            }
                             showLoanEditor = true
                         },
                         onRecordReturn = { recordingReturnForPerson = person }
@@ -290,12 +339,13 @@ fun HomeScreen(
             currencySymbol = uiState.currencySymbol,
             borrowerSuggestions = uiState.borrowerSuggestions,
             initialPersonName = prefillPersonName,
+            initialDirection = prefillDirection,
             onDismiss = {
                 showLoanEditor = false
                 prefillPersonName = ""
             },
-            onSave = { id, name, amountMinor, lentDay, dueDay, note ->
-                onSaveLoan(id, name, amountMinor, lentDay, dueDay, note)
+            onSave = { id, name, amountMinor, lentDay, dueDay, note, direction ->
+                onSaveLoan(id, name, amountMinor, lentDay, dueDay, note, direction)
                 showLoanEditor = false
                 prefillPersonName = ""
             }
@@ -304,10 +354,16 @@ fun HomeScreen(
 
     val returnTarget = recordingReturnForPerson
     if (returnTarget != null && returnTarget.unpaidEntriesOldestFirst.isNotEmpty()) {
+        val initialDirection = when (uiState.selectedDirectionFilter) {
+            PersonDirectionFilter.LENT -> LoanDirection.LENT
+            PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+            PersonDirectionFilter.ALL -> null
+        }
         RecordRepaymentSheet(
             personName = returnTarget.displayName,
             currencySymbol = uiState.currencySymbol,
             unpaidEntries = returnTarget.unpaidEntriesOldestFirst,
+            initialDirection = initialDirection,
             onDismiss = { recordingReturnForPerson = null },
             onSaveSingle = { _, loanId, amountMinor, dateEpochDay, note ->
                 onRecordRepayment(loanId, amountMinor, dateEpochDay, note)
@@ -328,6 +384,17 @@ private fun DashboardSummaryCard(
     onOverdueClick: () -> Unit
 ) {
     val semantic = LentLogColors.semantic
+    val net = totals.netBalanceMinor
+    val netSubtitle = when {
+        net > 0L -> "You're owed"
+        net < 0L -> "You owe"
+        else -> "All settled"
+    }
+    val netColor = when {
+        net > 0L -> MaterialTheme.colorScheme.onSurface
+        net < 0L -> semantic.borrowed
+        else -> semantic.settled
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -341,16 +408,31 @@ private fun DashboardSummaryCard(
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Text(
-                text = "Still to receive",
+                text = "Net balance",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = MoneyUtils.formatCurrency(totals.totalPendingMinor, currencySymbol),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = MoneyUtils.formatCurrency(kotlin.math.abs(net), currencySymbol),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = netColor
+                )
+                Text(
+                    text = netSubtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = when {
+                        net > 0L -> semantic.settled
+                        net < 0L -> semantic.borrowed
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(bottom = 5.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -363,36 +445,72 @@ private fun DashboardSummaryCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Returned",
+                        text = "To receive",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(totals.totalReturnedMinor, currencySymbol),
+                        text = MoneyUtils.formatCurrency(totals.toReceiveMinor, currencySymbol),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = semantic.settled
+                        color = if (totals.toReceiveMinor > 0L) {
+                            semantic.settled
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "To pay",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = MoneyUtils.formatCurrency(totals.toPayMinor, currencySymbol),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = if (totals.toPayMinor > 0L) {
+                            semantic.borrowed
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Column(
                     modifier = Modifier
+                        .weight(0.85f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onOverdueClick)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.End
                 ) {
                     Text(
                         text = "Overdue",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${totals.overdueCount} ${if (totals.overdueCount == 1) "loan" else "loans"}",
+                        text = "${totals.overdueCount} ${if (totals.overdueCount == 1) "entry" else "entries"}",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -401,7 +519,8 @@ private fun DashboardSummaryCard(
                             semantic.overdue
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
+                        maxLines = 1
                     )
                 }
             }

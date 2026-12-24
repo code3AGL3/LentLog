@@ -16,11 +16,15 @@ object ChangelogData {
             versionName = "0.1.4-test.1",
             releaseDate = "24 Dec 2026",
             newFeatures = listOf(
-                "One-tap offline PDF statement per person (multi-page A4 with Share PDF and Save PDF copy).",
+                "Two-way tracking (I Lent & I Borrowed) with net balances, direction-scoped repayments, and backward-compatible v0.1.0/v0.1.1 backup restore.",
+                "One-tap offline PDF statement per person (multi-page A4 with two-way summary, Share PDF, and Save PDF copy).",
                 "Optional Biometric / Device PIN App Lock with Immediately, 1 min, or 5 min auto-lock timeout.",
                 "Automatic \"What's New\" summary after updates and full Changelog history in Settings."
             ),
             fixes = listOf(
+                "Pinned androidx.fragment:fragment:1.9.2 to fix the \"Can only use lower 16 bits for requestCode\" error on Save PDF and Import/Restore file pickers.",
+                "Replaced uncaught launcher rethrows in Settings with user-visible error messages.",
+                "Merged the two-way I Lent / I Borrowed feature branch so all directions stay available alongside PDF export, app lock, and changelog.",
                 "Shared external-launch guard prevents both launcher icon swaps and false app re-locks across file pickers, share sheets, and permission prompts."
             )
         ),

@@ -63,7 +63,8 @@ class PersonLedgerViewModel(
         amountMinor: Long,
         lentDateEpochDay: Long,
         dueDateEpochDay: Long?,
-        note: String
+        note: String,
+        direction: com.lentlog.app.domain.LoanDirection = com.lentlog.app.domain.LoanDirection.LENT
     ) {
         viewModelScope.launch {
             repository.saveLoan(
@@ -72,7 +73,8 @@ class PersonLedgerViewModel(
                 amountMinor = amountMinor,
                 lentDateEpochDay = lentDateEpochDay,
                 dueDateEpochDay = dueDateEpochDay,
-                note = note
+                note = note,
+                direction = direction
             )
         }
     }

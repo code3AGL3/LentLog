@@ -12,6 +12,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
 import com.lentlog.app.domain.MoneyUtils
 import com.lentlog.app.domain.PersonSummary
@@ -191,6 +192,7 @@ object StatementPdfGenerator {
         }
 
         // Pre-measure every block so exact page count ("Page X of Y") is known before rendering.
+        val minEntryRowHeight = if (data.hasBothDirections) 28f else 22f
         val blocks = mutableListOf<PdfBlock>()
         blocks.add(PdfBlock.EntriesHeader)
         data.entries.forEachIndexed { idx, row ->
@@ -200,7 +202,7 @@ object StatementPdfGenerator {
                 .setLineSpacing(1.2f, 1.0f)
                 .setIncludePad(false)
                 .build()
-            val height = maxOf(22f, layout.height + 12f)
+            val height = maxOf(minEntryRowHeight, layout.height + 12f)
             blocks.add(PdfBlock.EntryRow(row = row, rowHeight = height, remarkLayout = layout, index = idx))
         }
         blocks.add(PdfBlock.TotalsRow)
@@ -211,6 +213,9 @@ object StatementPdfGenerator {
             data.repayments.forEachIndexed { idx, row ->
                 val detail = buildString {
                     append("for ${row.linkedLoanDateLabel}")
+                    if (data.hasBothDirections) {
+                        append(if (row.direction == LoanDirection.BORROWED) " (Borrowed)" else " (Lent)")
+                    }
                     if (row.linkedLoanNote.isNotBlank()) append(" · ${row.linkedLoanNote}")
                     if (row.note.isNotBlank()) append(" — ${row.note}")
                 }
@@ -259,17 +264,17 @@ object StatementPdfGenerator {
 
                 for (block in pageBlocks) {
                     if (pageIndex > 0 && block is PdfBlock.EntryRow && !repeatedEntriesHeader) {
-                        drawEntriesTableHeader(canvas, cursorY, data.currencySymbol, headerPaint, fillPaint, linePaint)
+                        drawEntriesTableHeader(canvas, cursorY, data, headerPaint, fillPaint, linePaint)
                         cursorY += PdfBlock.EntriesHeader.height
                         repeatedEntriesHeader = true
                     }
                     when (block) {
                         PdfBlock.EntriesHeader -> {
                             repeatedEntriesHeader = true
-                            drawEntriesTableHeader(canvas, cursorY, data.currencySymbol, headerPaint, fillPaint, linePaint)
+                            drawEntriesTableHeader(canvas, cursorY, data, headerPaint, fillPaint, linePaint)
                         }
                         is PdfBlock.EntryRow -> {
-                            drawEntryRow(canvas, cursorY, block, data.currencySymbol, cellPaint, fillPaint, linePaint)
+                            drawEntryRow(canvas, cursorY, block, data, cellPaint, fillPaint, linePaint)
                         }
                         PdfBlock.TotalsRow -> {
                             drawTotalsRow(canvas, cursorY, data, cellBoldPaint, fillPaint, linePaint)
@@ -339,44 +344,104 @@ object StatementPdfGenerator {
 
         val colW = CONTENT_WIDTH / 3f
         val valuePaint = TextPaint(titlePaint).apply { textSize = 14f }
-
-        // 1. Total Lent
-        canvas.drawText("TOTAL LENT", MARGIN_X + 14f, y + 18f, labelPaint)
-        valuePaint.color = colorInk
-        canvas.drawText(
-            MoneyUtils.formatCurrency(data.totalLentMinor, data.currencySymbol),
-            MARGIN_X + 14f,
-            y + 39f,
-            valuePaint
-        )
-
-        // 2. Total Returned
         val x2 = MARGIN_X + colW
-        canvas.drawLine(x2, y + 10f, x2, y + 44f, linePaint)
-        canvas.drawText("TOTAL RETURNED", x2 + 14f, y + 18f, labelPaint)
-        valuePaint.color = if (data.totalReturnedMinor > 0L) colorSettled else colorMuted
-        canvas.drawText(
-            MoneyUtils.formatCurrency(data.totalReturnedMinor, data.currencySymbol),
-            x2 + 14f,
-            y + 39f,
-            valuePaint
-        )
-
-        // 3. Balance Left
         val x3 = MARGIN_X + colW * 2f
+
+        canvas.drawLine(x2, y + 10f, x2, y + 44f, linePaint)
         canvas.drawLine(x3, y + 10f, x3, y + 44f, linePaint)
-        canvas.drawText("BALANCE LEFT", x3 + 14f, y + 18f, labelPaint)
-        val balText = if (data.remainingMinor <= 0L) {
-            "NIL"
-        } else {
-            MoneyUtils.formatCurrency(data.remainingMinor, data.currencySymbol)
+
+        when {
+            data.hasBothDirections -> {
+                canvas.drawText("TO RECEIVE", MARGIN_X + 14f, y + 18f, labelPaint)
+                valuePaint.color = if (data.lentRemainingMinor > 0L) colorInk else colorSettled
+                val recText = if (data.lentRemainingMinor <= 0L) "NIL" else MoneyUtils.formatCurrency(data.lentRemainingMinor, data.currencySymbol)
+                canvas.drawText(recText, MARGIN_X + 14f, y + 39f, valuePaint)
+
+                canvas.drawText("TO PAY", x2 + 14f, y + 18f, labelPaint)
+                valuePaint.color = if (data.borrowedRemainingMinor > 0L) colorInk else colorSettled
+                val payText = if (data.borrowedRemainingMinor <= 0L) "NIL" else MoneyUtils.formatCurrency(data.borrowedRemainingMinor, data.currencySymbol)
+                canvas.drawText(payText, x2 + 14f, y + 39f, valuePaint)
+
+                val net = data.netRemainingMinor
+                val netLabel = when {
+                    net > 0L -> "NET (OWED TO YOU)"
+                    net < 0L -> "NET (YOU OWE)"
+                    else -> "NET BALANCE"
+                }
+                canvas.drawText(netLabel, x3 + 14f, y + 18f, labelPaint)
+                valuePaint.color = when {
+                    net == 0L -> colorSettled
+                    data.status == LoanStatus.OVERDUE -> colorOverdue
+                    else -> colorInk
+                }
+                val netText = if (net == 0L) "NIL" else MoneyUtils.formatCurrency(kotlin.math.abs(net), data.currencySymbol)
+                canvas.drawText(netText, x3 + 14f, y + 39f, valuePaint)
+            }
+            data.hasBorrowed -> {
+                canvas.drawText("TOTAL BORROWED", MARGIN_X + 14f, y + 18f, labelPaint)
+                valuePaint.color = colorInk
+                canvas.drawText(
+                    MoneyUtils.formatCurrency(data.totalBorrowedMinor, data.currencySymbol),
+                    MARGIN_X + 14f,
+                    y + 39f,
+                    valuePaint
+                )
+
+                canvas.drawText("TOTAL PAID", x2 + 14f, y + 18f, labelPaint)
+                valuePaint.color = if (data.totalBorrowedPaidMinor > 0L) colorSettled else colorMuted
+                canvas.drawText(
+                    MoneyUtils.formatCurrency(data.totalBorrowedPaidMinor, data.currencySymbol),
+                    x2 + 14f,
+                    y + 39f,
+                    valuePaint
+                )
+
+                canvas.drawText("BALANCE TO PAY", x3 + 14f, y + 18f, labelPaint)
+                val balText = if (data.borrowedRemainingMinor <= 0L) {
+                    "NIL"
+                } else {
+                    MoneyUtils.formatCurrency(data.borrowedRemainingMinor, data.currencySymbol)
+                }
+                valuePaint.color = when {
+                    data.borrowedRemainingMinor <= 0L -> colorSettled
+                    data.status == LoanStatus.OVERDUE -> colorOverdue
+                    else -> colorInk
+                }
+                canvas.drawText(balText, x3 + 14f, y + 39f, valuePaint)
+            }
+            else -> {
+                canvas.drawText("TOTAL LENT", MARGIN_X + 14f, y + 18f, labelPaint)
+                valuePaint.color = colorInk
+                canvas.drawText(
+                    MoneyUtils.formatCurrency(data.totalLentMinor, data.currencySymbol),
+                    MARGIN_X + 14f,
+                    y + 39f,
+                    valuePaint
+                )
+
+                canvas.drawText("TOTAL RETURNED", x2 + 14f, y + 18f, labelPaint)
+                valuePaint.color = if (data.totalReturnedMinor > 0L) colorSettled else colorMuted
+                canvas.drawText(
+                    MoneyUtils.formatCurrency(data.totalReturnedMinor, data.currencySymbol),
+                    x2 + 14f,
+                    y + 39f,
+                    valuePaint
+                )
+
+                canvas.drawText("BALANCE LEFT", x3 + 14f, y + 18f, labelPaint)
+                val balText = if (data.remainingMinor <= 0L) {
+                    "NIL"
+                } else {
+                    MoneyUtils.formatCurrency(data.remainingMinor, data.currencySymbol)
+                }
+                valuePaint.color = when {
+                    data.remainingMinor <= 0L -> colorSettled
+                    data.status == LoanStatus.OVERDUE -> colorOverdue
+                    else -> colorInk
+                }
+                canvas.drawText(balText, x3 + 14f, y + 39f, valuePaint)
+            }
         }
-        valuePaint.color = when {
-            data.remainingMinor <= 0L -> colorSettled
-            data.status == LoanStatus.OVERDUE -> colorOverdue
-            else -> colorInk
-        }
-        canvas.drawText(balText, x3 + 14f, y + 39f, valuePaint)
 
         y += 70f
         val entriesTitlePaint = TextPaint(titlePaint).apply { textSize = 11.5f }
@@ -402,17 +467,23 @@ object StatementPdfGenerator {
     private fun drawEntriesTableHeader(
         canvas: Canvas,
         y: Float,
-        currencySymbol: String,
+        data: StatementData,
         headerPaint: TextPaint,
         fillPaint: Paint,
         linePaint: Paint
     ) {
+        val currencySymbol = data.currencySymbol
+        val amtLabel = when {
+            data.hasBothDirections -> "Amt ($currencySymbol)"
+            data.hasBorrowed -> "Borrowed ($currencySymbol)"
+            else -> "Lent ($currencySymbol)"
+        }
         fillPaint.color = colorSurface
         canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + PdfBlock.EntriesHeader.height, fillPaint)
         val baseY = y + 15.5f
         canvas.drawText("Date", colDateX + 4f, baseY, headerPaint)
         canvas.drawText("Due", colDueX, baseY, headerPaint)
-        drawRightAligned(canvas, "Lent ($currencySymbol)", colLentRight, baseY, headerPaint)
+        drawRightAligned(canvas, amtLabel, colLentRight, baseY, headerPaint)
         drawRightAligned(canvas, "Paid ($currencySymbol)", colPaidRight, baseY, headerPaint)
         drawRightAligned(canvas, "Bal ($currencySymbol)", colBalRight, baseY, headerPaint)
         drawCentered(canvas, "Status", colStatusX + COL_STATUS_W / 2f, baseY, headerPaint)
@@ -424,12 +495,13 @@ object StatementPdfGenerator {
         canvas: Canvas,
         y: Float,
         block: PdfBlock.EntryRow,
-        currencySymbol: String,
+        data: StatementData,
         cellPaint: TextPaint,
         fillPaint: Paint,
         linePaint: Paint
     ) {
         val row = block.row
+        val currencySymbol = data.currencySymbol
         if (block.index % 2 == 1) {
             fillPaint.color = colorSurfaceAlt
             canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + block.rowHeight, fillPaint)
@@ -441,6 +513,13 @@ object StatementPdfGenerator {
         cellPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         cellPaint.color = if (isSettled) colorMuted else colorInk
         canvas.drawText(row.dateLabel, colDateX + 4f, baseY, cellPaint)
+        if (data.hasBothDirections) {
+            val microPaint = TextPaint(cellPaint).apply {
+                textSize = 6.9f
+                color = colorMuted
+            }
+            canvas.drawText(row.direction.shortLabel, colDateX + 4f, baseY + 8.5f, microPaint)
+        }
 
         cellPaint.color = if (isOverdue) colorOverdue else colorMuted
         canvas.drawText(row.dueLabel, colDueX, baseY, cellPaint)
@@ -488,15 +567,43 @@ object StatementPdfGenerator {
         val baseY = y + 16.5f
 
         cellBoldPaint.color = colorInk
-        canvas.drawText("Total", colDateX + 4f, baseY, cellBoldPaint)
-        drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalLentMinor, data.currencySymbol), colLentRight, baseY, cellBoldPaint)
+        if (data.hasBothDirections) {
+            canvas.drawText("Net", colDateX + 4f, baseY, cellBoldPaint)
+            val net = data.netRemainingMinor
+            val balText = if (net == 0L) "NIL" else MoneyUtils.formatAmount(kotlin.math.abs(net), data.currencySymbol)
+            cellBoldPaint.color = if (net == 0L) colorSettled else colorInk
+            drawRightAligned(canvas, balText, colBalRight, baseY, cellBoldPaint)
+            val notePaint = TextPaint(cellBoldPaint).apply {
+                textSize = 7.8f
+                color = if (net == 0L) colorSettled else colorMuted
+            }
+            val note = when {
+                net > 0L -> "Owed to you"
+                net < 0L -> "You owe"
+                else -> "Even"
+            }
+            canvas.drawText(note, colRemarkX, baseY, notePaint)
+        } else if (data.hasBorrowed) {
+            canvas.drawText("Total", colDateX + 4f, baseY, cellBoldPaint)
+            drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalBorrowedMinor, data.currencySymbol), colLentRight, baseY, cellBoldPaint)
 
-        cellBoldPaint.color = if (data.totalReturnedMinor > 0L) colorSettled else colorMuted
-        drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalReturnedMinor, data.currencySymbol), colPaidRight, baseY, cellBoldPaint)
+            cellBoldPaint.color = if (data.totalBorrowedPaidMinor > 0L) colorSettled else colorMuted
+            drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalBorrowedPaidMinor, data.currencySymbol), colPaidRight, baseY, cellBoldPaint)
 
-        val balText = if (data.remainingMinor <= 0L) "NIL" else MoneyUtils.formatAmount(data.remainingMinor, data.currencySymbol)
-        cellBoldPaint.color = if (data.remainingMinor <= 0L) colorSettled else colorInk
-        drawRightAligned(canvas, balText, colBalRight, baseY, cellBoldPaint)
+            val balText = if (data.borrowedRemainingMinor <= 0L) "NIL" else MoneyUtils.formatAmount(data.borrowedRemainingMinor, data.currencySymbol)
+            cellBoldPaint.color = if (data.borrowedRemainingMinor <= 0L) colorSettled else colorInk
+            drawRightAligned(canvas, balText, colBalRight, baseY, cellBoldPaint)
+        } else {
+            canvas.drawText("Total", colDateX + 4f, baseY, cellBoldPaint)
+            drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalLentMinor, data.currencySymbol), colLentRight, baseY, cellBoldPaint)
+
+            cellBoldPaint.color = if (data.totalReturnedMinor > 0L) colorSettled else colorMuted
+            drawRightAligned(canvas, MoneyUtils.formatAmount(data.totalReturnedMinor, data.currencySymbol), colPaidRight, baseY, cellBoldPaint)
+
+            val balText = if (data.remainingMinor <= 0L) "NIL" else MoneyUtils.formatAmount(data.remainingMinor, data.currencySymbol)
+            cellBoldPaint.color = if (data.remainingMinor <= 0L) colorSettled else colorInk
+            drawRightAligned(canvas, balText, colBalRight, baseY, cellBoldPaint)
+        }
 
         drawStatusPill(canvas, colStatusX + 2f, y + 6.5f, COL_STATUS_W - 4f, 12.5f, data.status, fillPaint)
         canvas.drawLine(MARGIN_X, y + PdfBlock.TotalsRow.height, MARGIN_X + CONTENT_WIDTH, y + PdfBlock.TotalsRow.height, linePaint)
@@ -518,8 +625,9 @@ object StatementPdfGenerator {
             canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + block.rowHeight, fillPaint)
         }
         cellBoldPaint.color = colorSettled
+        val verb = if (row.direction == LoanDirection.BORROWED) "paid back" else "received"
         canvas.drawText(
-            "${MoneyUtils.formatCurrency(row.amountMinor, currencySymbol)} returned",
+            "${MoneyUtils.formatCurrency(row.amountMinor, currencySymbol)} $verb",
             MARGIN_X + 4f,
             y + 13.5f,
             cellBoldPaint

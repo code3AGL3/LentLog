@@ -38,6 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -56,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanRecord
 import com.lentlog.app.domain.MoneyUtils
 
@@ -66,6 +70,7 @@ fun LoanEditorSheet(
     borrowerSuggestions: List<String>,
     editingLoan: LoanRecord? = null,
     initialPersonName: String = "",
+    initialDirection: LoanDirection = LoanDirection.LENT,
     existingReturnedMinor: Long = 0L,
     onDismiss: () -> Unit,
     onSave: (
@@ -74,11 +79,20 @@ fun LoanEditorSheet(
         amountMinor: Long,
         lentDateEpochDay: Long,
         dueDateEpochDay: Long?,
-        note: String
+        note: String,
+        direction: LoanDirection
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val today = remember { DateUtils.todayEpochDay() }
+    val directionLocked = editingLoan != null && existingReturnedMinor > 0L
+
+    var directionName by rememberSaveable(editingLoan?.id, initialDirection) {
+        mutableStateOf((editingLoan?.direction ?: initialDirection).name)
+    }
+    val selectedDirection = remember(directionName) {
+        LoanDirection.fromStorage(directionName)
+    }
 
     var personName by rememberSaveable(editingLoan?.id, initialPersonName) {
         mutableStateOf(editingLoan?.personName ?: initialPersonName)
@@ -113,6 +127,8 @@ fun LoanEditorSheet(
             .take(5)
     }
 
+    val isBorrowed = selectedDirection == LoanDirection.BORROWED
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -133,7 +149,7 @@ fun LoanEditorSheet(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = if (editingLoan == null) "Log a loan" else "Edit loan",
+                    text = if (editingLoan == null) "Log an entry" else "Edit entry",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -144,7 +160,39 @@ fun LoanEditorSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    LoanDirection.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = selectedDirection == option,
+                            onClick = { if (!directionLocked) directionName = option.name },
+                            enabled = !directionLocked,
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = LoanDirection.entries.size
+                            ),
+                            label = {
+                                Text(
+                                    text = option.label,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (directionLocked) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Direction is locked because repayments are already recorded for this entry.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 OutlinedTextField(
                     value = personName,
@@ -216,7 +264,7 @@ fun LoanEditorSheet(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     DateSelectorField(
-                        label = "Date lent",
+                        label = if (isBorrowed) "Date borrowed" else "Date lent",
                         valueText = DateUtils.formatEpochDayFull(lentDateEpochDay),
                         icon = Icons.Rounded.CalendarToday,
                         onClick = { showLentDatePicker = true },
@@ -301,12 +349,16 @@ fun LoanEditorSheet(
                         } else if (existingReturnedMinor > 0L && parsedAmount < existingReturnedMinor) {
                             amountError = "Cannot be less than ${
                                 MoneyUtils.formatCurrency(existingReturnedMinor, currencySymbol)
-                            } already returned"
+                            } already repaid"
                             valid = false
                         }
                         val due = dueDateEpochDay
                         if (due != null && due < lentDateEpochDay) {
-                            dateError = "Due date cannot be before the lent date"
+                            dateError = if (isBorrowed) {
+                                "Due date cannot be before the borrowed date"
+                            } else {
+                                "Due date cannot be before the lent date"
+                            }
                             valid = false
                         }
 
@@ -317,7 +369,8 @@ fun LoanEditorSheet(
                                 parsedAmount,
                                 lentDateEpochDay,
                                 due,
-                                note.trim()
+                                note.trim(),
+                                if (directionLocked) editingLoan!!.direction else selectedDirection
                             )
                         }
                     },
@@ -327,7 +380,11 @@ fun LoanEditorSheet(
                         .heightIn(min = 48.dp)
                 ) {
                     Text(
-                        text = if (editingLoan == null) "Save loan" else "Update",
+                        text = if (editingLoan == null) {
+                            if (isBorrowed) "Save borrowed" else "Save lent"
+                        } else {
+                            "Update"
+                        },
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false

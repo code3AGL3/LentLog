@@ -94,4 +94,76 @@ class StatementPdfHelpersTest {
         assertEquals(listOf(0, 0, 1, 1, 2, 3), pages)
         assertTrue(StatementPdfHelpers.assignItemsToPages(emptyList(), 100f, 100f).isEmpty())
     }
+
+    @Test
+    fun twoWayStatementDataPreservesDirectionsAndNetBalance() {
+        val today = LocalDate.of(2026, 12, 24).toEpochDay()
+        val lent = LoanCalculations.calculateLoanSummary(
+            loan = LoanRecord(
+                id = 1L,
+                personName = "Alex",
+                amountMinor = 200000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 18).toEpochDay(),
+                dueDateEpochDay = null,
+                note = "Trip",
+                createdAtEpochMillis = 1_000L,
+                direction = LoanDirection.LENT
+            ),
+            repayments = listOf(
+                RepaymentRecord(
+                    id = 11L,
+                    loanId = 1L,
+                    amountMinor = 50000L,
+                    dateEpochDay = LocalDate.of(2026, 12, 19).toEpochDay(),
+                    note = "UPI",
+                    createdAtEpochMillis = 3_000L
+                )
+            ),
+            todayEpochDay = today
+        )
+        val borrowed = LoanCalculations.calculateLoanSummary(
+            loan = LoanRecord(
+                id = 2L,
+                personName = "Alex",
+                amountMinor = 80000L,
+                lentDateEpochDay = LocalDate.of(2026, 12, 20).toEpochDay(),
+                dueDateEpochDay = null,
+                note = "Dinner",
+                createdAtEpochMillis = 2_000L,
+                direction = LoanDirection.BORROWED
+            ),
+            repayments = listOf(
+                RepaymentRecord(
+                    id = 12L,
+                    loanId = 2L,
+                    amountMinor = 30000L,
+                    dateEpochDay = LocalDate.of(2026, 12, 21).toEpochDay(),
+                    note = "Cash",
+                    createdAtEpochMillis = 4_000L
+                )
+            ),
+            todayEpochDay = today
+        )
+
+        val person = LoanCalculations.groupByPerson(listOf(lent, borrowed)).single()
+        val data = StatementPdfHelpers.buildStatementData(
+            person = person,
+            currencySymbol = "₹",
+            currentYear = 2026,
+            generatedDateLabel = "24 Dec 2026, 8:00 AM"
+        )
+
+        assertTrue(data.hasBothDirections)
+        assertEquals(200000L, data.totalLentMinor)
+        assertEquals(50000L, data.totalLentReturnedMinor)
+        assertEquals(150000L, data.lentRemainingMinor)
+        assertEquals(80000L, data.totalBorrowedMinor)
+        assertEquals(30000L, data.totalBorrowedPaidMinor)
+        assertEquals(50000L, data.borrowedRemainingMinor)
+        assertEquals(100000L, data.netRemainingMinor)
+        assertEquals(LoanDirection.LENT, data.entries[0].direction)
+        assertEquals(LoanDirection.BORROWED, data.entries[1].direction)
+        assertEquals(LoanDirection.BORROWED, data.repayments[0].direction)
+        assertEquals(LoanDirection.LENT, data.repayments[1].direction)
+    }
 }

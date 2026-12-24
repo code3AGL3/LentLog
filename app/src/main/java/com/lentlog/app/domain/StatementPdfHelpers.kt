@@ -10,7 +10,8 @@ data class StatementEntryRow(
     val paidMinor: Long,
     val balanceMinor: Long,
     val status: LoanStatus,
-    val remark: String
+    val remark: String,
+    val direction: LoanDirection = LoanDirection.LENT
 )
 
 data class StatementRepaymentRow(
@@ -18,7 +19,8 @@ data class StatementRepaymentRow(
     val amountMinor: Long,
     val linkedLoanDateLabel: String,
     val linkedLoanNote: String,
-    val note: String
+    val note: String,
+    val direction: LoanDirection = LoanDirection.LENT
 )
 
 data class StatementData(
@@ -30,8 +32,22 @@ data class StatementData(
     val remainingMinor: Long,
     val status: LoanStatus,
     val entries: List<StatementEntryRow>,
-    val repayments: List<StatementRepaymentRow>
-)
+    val repayments: List<StatementRepaymentRow>,
+    val totalLentReturnedMinor: Long = totalReturnedMinor,
+    val lentRemainingMinor: Long = (totalLentMinor - totalLentReturnedMinor).coerceAtLeast(0L),
+    val totalBorrowedMinor: Long = 0L,
+    val totalBorrowedPaidMinor: Long = 0L,
+    val borrowedRemainingMinor: Long = (totalBorrowedMinor - totalBorrowedPaidMinor).coerceAtLeast(0L),
+    val hasLent: Boolean = entries.any { it.direction == LoanDirection.LENT },
+    val hasBorrowed: Boolean = entries.any { it.direction == LoanDirection.BORROWED }
+) {
+    val hasBothDirections: Boolean
+        get() = hasLent && hasBorrowed
+
+    /** Positive = owed to you, negative = you owe, zero = settled/even. */
+    val netRemainingMinor: Long
+        get() = lentRemainingMinor - borrowedRemainingMinor
+}
 
 object StatementPdfHelpers {
     private val unsafeFilenameChars = Regex("[^A-Za-z0-9]+")
@@ -50,7 +66,8 @@ object StatementPdfHelpers {
     }
 
     /**
-     * Maps a [PersonSummary] into print-ready statement rows and totals.
+     * Maps a [PersonSummary] into print-ready statement rows and totals,
+     * preserving two-way (`LENT` / `BORROWED`) breakdowns when present.
      */
     fun buildStatementData(
         person: PersonSummary,
@@ -68,7 +85,8 @@ object StatementPdfHelpers {
                 paidMinor = entry.totalReturnedMinor,
                 balanceMinor = entry.remainingMinor,
                 status = entry.status,
-                remark = entry.loan.note.trim().ifBlank { "—" }
+                remark = entry.loan.note.trim().ifBlank { "—" },
+                direction = entry.loan.direction
             )
         }
 
@@ -78,7 +96,8 @@ object StatementPdfHelpers {
                 amountMinor = item.repayment.amountMinor,
                 linkedLoanDateLabel = DateUtils.formatEpochDay(item.loan.lentDateEpochDay, currentYear),
                 linkedLoanNote = item.loan.note.trim(),
-                note = item.repayment.note.trim()
+                note = item.repayment.note.trim(),
+                direction = item.loan.direction
             )
         }
 
@@ -91,7 +110,14 @@ object StatementPdfHelpers {
             remainingMinor = person.remainingMinor,
             status = person.status,
             entries = entryRows,
-            repayments = repaymentRows
+            repayments = repaymentRows,
+            totalLentReturnedMinor = person.totalLentReturnedMinor,
+            lentRemainingMinor = person.lentRemainingMinor,
+            totalBorrowedMinor = person.totalBorrowedMinor,
+            totalBorrowedPaidMinor = person.totalBorrowedPaidMinor,
+            borrowedRemainingMinor = person.borrowedRemainingMinor,
+            hasLent = person.hasLent,
+            hasBorrowed = person.hasBorrowed
         )
     }
 
