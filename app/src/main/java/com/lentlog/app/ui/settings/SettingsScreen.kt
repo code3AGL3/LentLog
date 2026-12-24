@@ -779,7 +779,10 @@ fun SettingsScreen(
         var replaceExisting by remember(pending) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = onDismissImport,
-            title = { Text("Restore backup") },
+            title = {
+                com.lentlog.app.ui.lock.ProtectOverlayWindow()
+                Text("Restore backup")
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(

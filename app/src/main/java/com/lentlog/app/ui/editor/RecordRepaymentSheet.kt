@@ -106,6 +106,7 @@ fun RecordRepaymentSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        com.lentlog.app.ui.lock.ProtectOverlayWindow()
         RecordRepaymentSheetContent(
             personName = personName,
             currencySymbol = currencySymbol,
@@ -147,6 +148,7 @@ fun RecordRepaymentSheet(
                 }
             }
         ) {
+            com.lentlog.app.ui.lock.ProtectOverlayWindow()
             DatePicker(state = pickerState)
         }
     }

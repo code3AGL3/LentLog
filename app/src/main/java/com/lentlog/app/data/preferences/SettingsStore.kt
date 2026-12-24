@@ -42,7 +42,8 @@ data class UserSettings(
     val appLockEnabled: Boolean = false,
     val appLockTimeoutSeconds: Int = 0,
     val lastSeenVersionCode: Int = 0,
-    val lastSeenVersionName: String? = null
+    val lastSeenVersionName: String? = null,
+    val lastSeenChangelogVersion: String? = null
 )
 
 val SUPPORTED_CURRENCY_OPTIONS = listOf(
@@ -71,6 +72,7 @@ class SettingsStore(private val context: Context) {
         val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val LAST_SEEN_VERSION_NAME = stringPreferencesKey("last_seen_version_name")
+        val LAST_SEEN_CHANGELOG_VERSION = stringPreferencesKey("last_seen_changelog_version")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -85,7 +87,8 @@ class SettingsStore(private val context: Context) {
             appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
             appLockTimeoutSeconds = prefs[Keys.APP_LOCK_TIMEOUT_SECONDS] ?: 0,
             lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
-            lastSeenVersionName = prefs[Keys.LAST_SEEN_VERSION_NAME]
+            lastSeenVersionName = prefs[Keys.LAST_SEEN_VERSION_NAME],
+            lastSeenChangelogVersion = prefs[Keys.LAST_SEEN_CHANGELOG_VERSION]
         )
     }
 
@@ -114,6 +117,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.HAS_COMPLETED_SETUP] = true
             it[Keys.LAST_SEEN_VERSION_CODE] = versionCode
             it[Keys.LAST_SEEN_VERSION_NAME] = versionName
+            it[Keys.LAST_SEEN_CHANGELOG_VERSION] = versionName
         }
     }
 
@@ -129,6 +133,7 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit {
             it[Keys.LAST_SEEN_VERSION_CODE] = versionCode
             it[Keys.LAST_SEEN_VERSION_NAME] = versionName
+            it[Keys.LAST_SEEN_CHANGELOG_VERSION] = versionName
         }
     }
 }

@@ -12,11 +12,12 @@ class ChangelogDataTest {
         assertTrue(ChangelogData.entries.isNotEmpty())
         val names = ChangelogData.entries.map { it.versionName }
         assertEquals(names.size, names.toSet().size)
-        assertEquals("0.1.4-test.1", ChangelogData.latest.versionName)
+        assertEquals("0.1.4-test.2", ChangelogData.latest.versionName)
         assertTrue(ChangelogData.entries.all { it.releaseDate.isNotBlank() && it.newFeatures.isNotEmpty() })
+        assertTrue(names.contains("0.1.4-test.1"))
         assertTrue(names.contains("0.1.1"))
         assertTrue(names.contains("0.1.0"))
-        // Only v0.1.0 and v0.1.1 exist in git tags prior to this branch.
+        // Only v0.1.0 and v0.1.1 exist in git tags prior to test branches.
         assertFalse(names.contains("0.1.2"))
         assertFalse(names.contains("0.1.3"))
     }
@@ -27,43 +28,71 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = false,
-                currentVersionCode = 2,
-                currentVersionName = "0.1.4-test.1",
+                currentVersionCode = 3,
+                currentVersionName = "0.1.4-test.2",
                 lastSeenVersionCode = 0,
-                lastSeenVersionName = null
+                lastSeenVersionName = null,
+                lastSeenChangelogVersion = null
             )
         )
 
-        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.1 -> show once
-        assertTrue(
+        // Fresh install after completing setup -> marks current version seen, stays hidden
+        assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 2,
-                currentVersionName = "0.1.4-test.1",
-                lastSeenVersionCode = 2,
-                lastSeenVersionName = "0.1.1"
+                currentVersionCode = 3,
+                currentVersionName = "0.1.4-test.2",
+                lastSeenVersionCode = 3,
+                lastSeenVersionName = "0.1.4-test.2",
+                lastSeenChangelogVersion = "0.1.4-test.2"
             )
         )
 
-        // Existing user upgrading by versionCode -> show once
+        // Upgrading from 0.1.4-test.1 (no lastSeenChangelogVersion yet) to 0.1.4-test.2 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
                 currentVersionCode = 3,
-                currentVersionName = "0.1.4",
+                currentVersionName = "0.1.4-test.2",
                 lastSeenVersionCode = 2,
-                lastSeenVersionName = "0.1.1"
+                lastSeenVersionName = "0.1.4-test.1",
+                lastSeenChangelogVersion = null
             )
         )
 
-        // After tapping Got it (or completing setup) -> stays hidden
+        // Upgrading from 0.1.4-test.2 to 0.1.4-test.3 via lastSeenChangelogVersion -> show once
+        assertTrue(
+            ChangelogData.shouldShowWhatsNew(
+                hasCompletedSetup = true,
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
+                lastSeenVersionCode = 3,
+                lastSeenVersionName = "0.1.4-test.2",
+                lastSeenChangelogVersion = "0.1.4-test.2"
+            )
+        )
+
+        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.2 -> show once
+        assertTrue(
+            ChangelogData.shouldShowWhatsNew(
+                hasCompletedSetup = true,
+                currentVersionCode = 3,
+                currentVersionName = "0.1.4-test.2",
+                lastSeenVersionCode = 2,
+                lastSeenVersionName = "0.1.1",
+                lastSeenChangelogVersion = null
+            )
+        )
+
+        // After tapping Got it / dismissing -> stays hidden even if versionCode differs
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 2,
-                currentVersionName = "0.1.4-test.1",
+                currentVersionCode = 3,
+                currentVersionName = "0.1.4-test.2",
                 lastSeenVersionCode = 2,
-                lastSeenVersionName = "0.1.4-test.1"
+                lastSeenVersionName = "0.1.4-test.1",
+                lastSeenChangelogVersion = "0.1.4-test.2"
             )
         )
     }

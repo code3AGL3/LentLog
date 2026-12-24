@@ -62,6 +62,8 @@ import com.lentlog.app.domain.PeopleFilterCounts
 import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.PersonSummary
 import com.lentlog.app.domain.RepaymentAllocation
+import com.lentlog.app.ui.changelog.ChangelogEntry
+import com.lentlog.app.ui.changelog.WhatsNewModalSheet
 import com.lentlog.app.ui.components.EmptyStateView
 import com.lentlog.app.ui.components.PersonSummaryCard
 import com.lentlog.app.ui.editor.LoanEditorSheet
@@ -92,7 +94,10 @@ fun HomeScreen(
         dateEpochDay: Long,
         note: String
     ) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    whatsNewEntry: ChangelogEntry? = null,
+    onDismissWhatsNew: () -> Unit = {},
+    onViewFullChangelog: () -> Unit = {}
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -373,6 +378,14 @@ fun HomeScreen(
                 onRecordSplitRepayments(allocations, dateEpochDay, note)
                 recordingReturnForPerson = null
             }
+        )
+    }
+
+    if (whatsNewEntry != null) {
+        WhatsNewModalSheet(
+            entry = whatsNewEntry,
+            onDismiss = onDismissWhatsNew,
+            onViewFullChangelog = onViewFullChangelog
         )
     }
 }

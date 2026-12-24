@@ -13,6 +13,18 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.2",
+            releaseDate = "24 Dec 2026",
+            newFeatures = listOf(
+                "Recent Apps privacy blur when App Lock is enabled (API 31+ RenderEffect blur, API < 31 privacy overlay, and protected modal sheets/dialogs).",
+                "Automatic dismissible What's New sheet shown once on Home after installing or updating to a new version."
+            ),
+            fixes = listOf(
+                "Kept normal in-app screenshots working when unlocked and focused.",
+                "Ensured the What's New popup waits until App Lock is unlocked before appearing."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.1",
             releaseDate = "24 Dec 2026",
             newFeatures = listOf(
@@ -65,7 +77,9 @@ object ChangelogData {
         get() = entries.first()
 
     /**
-     * Pure JVM helper deciding whether to automatically display the "What's New" screen.
+     * Pure JVM helper deciding whether to automatically display the "What's New" sheet on Home.
+     * Keyed primarily by [lastSeenChangelogVersion], with fallback to versionCode/versionName
+     * when upgrading from builds prior to `lastSeenChangelogVersion`.
      * Brand-new installs skip it because setup completes with the current version marked seen.
      */
     fun shouldShowWhatsNew(
@@ -73,9 +87,16 @@ object ChangelogData {
         currentVersionCode: Int,
         currentVersionName: String,
         lastSeenVersionCode: Int,
-        lastSeenVersionName: String?
+        lastSeenVersionName: String?,
+        lastSeenChangelogVersion: String? = null
     ): Boolean {
         if (!hasCompletedSetup) return false
+        if (currentVersionName.isNotBlank() && lastSeenChangelogVersion == currentVersionName) {
+            return false
+        }
+        if (lastSeenChangelogVersion != null && lastSeenChangelogVersion != currentVersionName) {
+            return true
+        }
         return currentVersionCode > lastSeenVersionCode || currentVersionName != lastSeenVersionName
     }
 }

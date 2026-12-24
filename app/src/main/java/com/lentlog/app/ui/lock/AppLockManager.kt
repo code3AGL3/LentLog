@@ -39,6 +39,20 @@ object AppLockManager {
     }
 
     /**
+     * Pure JVM helper deciding whether Recents privacy masking should be active.
+     * Masks whenever the window loses focus while App Lock is enabled or currently locked,
+     * and clears as soon as focus returns while unlocked.
+     */
+    fun shouldShowRecentsPrivacy(
+        appLockEnabled: Boolean,
+        isLocked: Boolean,
+        hasWindowFocus: Boolean
+    ): Boolean {
+        if (!appLockEnabled && !isLocked) return false
+        return !hasWindowFocus
+    }
+
+    /**
      * Checks whether the device has a usable biometric or screen-lock credential enrolled.
      */
     fun checkAuthAvailability(context: Context): AuthAvailability {

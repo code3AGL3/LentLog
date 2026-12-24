@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.data.repository.AppContainer
+import com.lentlog.app.ui.changelog.ChangelogEntry
 import com.lentlog.app.ui.changelog.ChangelogScreen
 import com.lentlog.app.ui.detail.PersonLedgerScreen
 import com.lentlog.app.ui.detail.PersonLedgerViewModel
@@ -59,20 +60,17 @@ fun LentLogNavGraph(
     container: AppContainer,
     currentSettings: UserSettings = UserSettings(),
     startInSetup: Boolean = false,
-    startInChangelog: Boolean = false,
     currentVersionCode: Int = 0,
     currentVersionName: String = "",
+    whatsNewEntry: ChangelogEntry? = null,
+    onDismissWhatsNew: () -> Unit = {},
     onSetupFinished: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val startRoute = when {
-        startInSetup -> Routes.SETUP
-        startInChangelog -> Routes.CHANGELOG
-        else -> Routes.HOME
-    }
+    val startRoute = if (startInSetup) Routes.SETUP else Routes.HOME
 
     NavHost(
         navController = navController,
@@ -167,7 +165,15 @@ fun LentLogNavGraph(
                 },
                 onSaveLoan = viewModel::saveLoan,
                 onRecordRepayment = viewModel::recordRepayment,
-                onRecordSplitRepayments = viewModel::recordSplitRepayments
+                onRecordSplitRepayments = viewModel::recordSplitRepayments,
+                whatsNewEntry = whatsNewEntry,
+                onDismissWhatsNew = onDismissWhatsNew,
+                onViewFullChangelog = {
+                    onDismissWhatsNew()
+                    navController.navigate(Routes.CHANGELOG) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
 

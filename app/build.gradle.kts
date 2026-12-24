@@ -26,8 +26,8 @@ android {
         applicationId = "com.lentlog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.4-test.1"
+        versionCode = 3
+        versionName = "0.1.4-test.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

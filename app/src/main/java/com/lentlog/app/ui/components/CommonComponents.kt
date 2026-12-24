@@ -210,6 +210,7 @@ fun ConfirmDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
+            com.lentlog.app.ui.lock.ProtectOverlayWindow()
             Text(text = title, style = MaterialTheme.typography.titleLarge)
         },
         text = {

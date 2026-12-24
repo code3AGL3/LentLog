@@ -135,6 +135,7 @@ fun LoanEditorSheet(
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        com.lentlog.app.ui.lock.ProtectOverlayWindow()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -419,6 +420,7 @@ fun LoanEditorSheet(
                 }
             }
         ) {
+            com.lentlog.app.ui.lock.ProtectOverlayWindow()
             DatePicker(state = pickerState)
         }
     }
@@ -450,6 +452,7 @@ fun LoanEditorSheet(
                 }
             }
         ) {
+            com.lentlog.app.ui.lock.ProtectOverlayWindow()
             DatePicker(state = pickerState)
         }
     }

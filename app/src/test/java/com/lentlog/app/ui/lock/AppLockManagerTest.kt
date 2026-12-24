@@ -96,4 +96,24 @@ class AppLockManagerTest {
         assertFalse(LauncherIconManager.consumeSuppressIconSwap())
         assertFalse(LauncherIconManager.consumeSuppressAppLock())
     }
+
+    @Test
+    fun shouldShowRecentsPrivacyMasksOnlyWhenAppLockEnabledOrLockedAndUnfocused() {
+        // App lock off and unlocked -> never blur
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = false, isLocked = false, hasWindowFocus = false))
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = false, isLocked = false, hasWindowFocus = true))
+
+        // App lock on and focused while unlocked -> never blur (keeps normal screenshots working)
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = true))
+
+        // App lock on and unfocused -> blur in Recents
+        assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = false))
+
+        // Locked and unfocused -> blur in Recents
+        assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = true, hasWindowFocus = false))
+        assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = false, isLocked = true, hasWindowFocus = false))
+
+        // Locked and focused -> leave lock screen sharp so user can tap Unlock
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = true, hasWindowFocus = true))
+    }
 }
