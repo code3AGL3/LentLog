@@ -78,9 +78,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        LauncherIconManager.clearSuppress()
+    }
+
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) {
+        if (!isChangingConfigurations && !LauncherIconManager.consumeSuppressNextStop()) {
             pendingDarkIcon?.let { isDark ->
                 LauncherIconManager.applyLauncherIcon(this, isDark)
             }

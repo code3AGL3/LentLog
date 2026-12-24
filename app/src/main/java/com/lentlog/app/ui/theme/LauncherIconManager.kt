@@ -17,6 +17,33 @@ object LauncherIconManager {
     private const val PREFS_NAME = "lentlog_theme_sync"
     private const val KEY_LAST_NIGHT_MODE = "last_night_mode"
 
+    @Volatile
+    private var suppressNextIconSwap: Boolean = false
+
+    /**
+     * Suppresses the next `onStop()` launcher icon swap while an in-app flow opens an external
+     * system Activity (file picker, share chooser, or permission dialog).
+     */
+    fun suppressNextStop() {
+        suppressNextIconSwap = true
+    }
+
+    /**
+     * Returns true and clears the flag if the current `onStop()` should skip swapping aliases.
+     */
+    fun consumeSuppressNextStop(): Boolean {
+        val shouldSuppress = suppressNextIconSwap
+        suppressNextIconSwap = false
+        return shouldSuppress
+    }
+
+    /**
+     * Clears any leftover suppression flag (e.g., on `onResume()` or failed Activity launch).
+     */
+    fun clearSuppress() {
+        suppressNextIconSwap = false
+    }
+
     /**
      * Syncs the application night mode so the Android 12+ splash screen matches the in-app theme.
      * Calls [UiModeManager.setApplicationNightMode] only when the desired mode differs from the
@@ -51,8 +78,9 @@ object LauncherIconManager {
      */
     fun applyLauncherIcon(context: Context, isDark: Boolean) {
         try {
-            val pm = context.packageManager
-            val packageName = context.packageName
+            val appContext = context.applicationContext
+            val pm = appContext.packageManager
+            val packageName = appContext.packageName
             val lightComponent = ComponentName(packageName, "$packageName$LAUNCHER_LIGHT_SUFFIX")
             val darkComponent = ComponentName(packageName, "$packageName$LAUNCHER_DARK_SUFFIX")
 

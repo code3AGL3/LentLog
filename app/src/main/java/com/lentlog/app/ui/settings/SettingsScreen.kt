@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.lentlog.app.data.preferences.SUPPORTED_CURRENCIES
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.ui.components.LentLogLogo
+import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogColors
 import com.lentlog.app.worker.NotificationHelper
 import java.time.LocalDate
@@ -347,9 +348,15 @@ fun SettingsScreen(
                                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     !NotificationHelper.hasNotificationPermission(context)
                                 ) {
-                                    notificationPermissionLauncher.launch(
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    )
+                                    LauncherIconManager.suppressNextStop()
+                                    try {
+                                        notificationPermissionLauncher.launch(
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    } catch (e: Exception) {
+                                        LauncherIconManager.clearSuppress()
+                                        throw e
+                                    }
                                 } else {
                                     onToggleReminders(true)
                                 }
@@ -374,7 +381,15 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { exportJsonLauncher.launch("lentlog-backup-$dateTag.json") },
+                            onClick = {
+                                LauncherIconManager.suppressNextStop()
+                                try {
+                                    exportJsonLauncher.launch("lentlog-backup-$dateTag.json")
+                                } catch (e: Exception) {
+                                    LauncherIconManager.clearSuppress()
+                                    throw e
+                                }
+                            },
                             enabled = !uiState.isBusy,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
@@ -396,7 +411,15 @@ fun SettingsScreen(
                         }
 
                         OutlinedButton(
-                            onClick = { exportCsvLauncher.launch("lentlog-backup-$dateTag.csv") },
+                            onClick = {
+                                LauncherIconManager.suppressNextStop()
+                                try {
+                                    exportCsvLauncher.launch("lentlog-backup-$dateTag.csv")
+                                } catch (e: Exception) {
+                                    LauncherIconManager.clearSuppress()
+                                    throw e
+                                }
+                            },
                             enabled = !uiState.isBusy,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
@@ -422,9 +445,15 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
-                            )
+                            LauncherIconManager.suppressNextStop()
+                            try {
+                                importLauncher.launch(
+                                    arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
+                                )
+                            } catch (e: Exception) {
+                                LauncherIconManager.clearSuppress()
+                                throw e
+                            }
                         },
                         enabled = !uiState.isBusy,
                         shape = RoundedCornerShape(14.dp),

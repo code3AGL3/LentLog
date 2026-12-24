@@ -86,6 +86,7 @@ import com.lentlog.app.ui.components.OverflowMenuAction
 import com.lentlog.app.ui.components.StatusBadge
 import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
+import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -208,8 +209,10 @@ fun PersonLedgerScreen(
                                         putExtra(Intent.EXTRA_TEXT, shareText)
                                     }
                                     try {
+                                        LauncherIconManager.suppressNextStop()
                                         context.startActivity(Intent.createChooser(sendIntent, "Share balance"))
                                     } catch (_: ActivityNotFoundException) {
+                                        LauncherIconManager.clearSuppress()
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar("No app available to share this summary")
                                         }
