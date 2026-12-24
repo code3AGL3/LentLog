@@ -13,6 +13,17 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.4",
+            releaseDate = "24 Dec 2026",
+            newFeatures = listOf(
+                "Persistent debug APK signing in CI so future test builds update in-place without uninstalling."
+            ),
+            fixes = listOf(
+                "Fixed minimize/reopen crash on Samsung One UI by gating launcher-icon alias swaps to explicit theme changes and adding safer BiometricPrompt lifecycle checks.",
+                "Fixed repeated Setup screen on unlock/reopen by deriving start state from live DataStore settings via RootScreen gating."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.3",
             releaseDate = "24 Dec 2026",
             newFeatures = listOf(

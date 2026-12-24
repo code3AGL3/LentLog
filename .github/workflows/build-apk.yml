@@ -35,6 +35,19 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
+      - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$HOME/.android/debug.keystore"
+            test -s "$HOME/.android/debug.keystore"
+            echo "Restored persistent debug keystore to $HOME/.android/debug.keystore"
+          else
+            echo "::notice::DEBUG_KEYSTORE_BASE64 secret not set; Gradle will generate an ephemeral debug keystore for this run."
+          fi
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
@@ -125,6 +138,6 @@ jobs:
             gh release create "$GITHUB_REF_NAME" "$RELEASE_APK" --title "LentLog ${GITHUB_REF_NAME}" --generate-notes
           fi
 
-      - name: Clean up release keystore
+      - name: Clean up temporary keystores
         if: always()
-        run: rm -f "$RUNNER_TEMP/lentlog-release.jks"
+        run: rm -f "$RUNNER_TEMP/lentlog-release.jks" "$HOME/.android/debug.keystore"

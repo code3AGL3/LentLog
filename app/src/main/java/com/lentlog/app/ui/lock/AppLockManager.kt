@@ -18,7 +18,30 @@ enum class AuthAvailability {
     UNAVAILABLE
 }
 
+enum class RootScreen {
+    LOADING,
+    LOCK,
+    SETUP,
+    HOME
+}
+
 object AppLockManager {
+
+    /**
+     * Pure JVM root-destination resolver so cold-start gating never flashes Setup
+     * before DataStore emits and never drops an unlocked user back into Setup.
+     */
+    fun resolveRootScreen(
+        settingsLoaded: Boolean,
+        hasCompletedSetup: Boolean,
+        appLockEnabled: Boolean,
+        isLocked: Boolean
+    ): RootScreen {
+        if (!settingsLoaded) return RootScreen.LOADING
+        if (appLockEnabled && isLocked) return RootScreen.LOCK
+        if (!hasCompletedSetup) return RootScreen.SETUP
+        return RootScreen.HOME
+    }
 
     /**
      * Pure JVM timeout evaluator so foreground re-lock behavior is fully unit-testable.
@@ -86,6 +109,8 @@ object AppLockManager {
     /**
      * Prompts the user using Android's system biometric / device credential dialog.
      * Suppresses external-launch icon swaps and false re-locks while the system sheet is active.
+     * Returns `true` if the prompt was launched, or `false` if skipped because the Activity
+     * was finishing, destroyed, or had already saved instance state.
      */
     fun authenticate(
         activity: FragmentActivity,
@@ -93,7 +118,11 @@ object AppLockManager {
         subtitle: String = "Use fingerprint, face, or device PIN",
         onSuccess: () -> Unit,
         onErrorOrCancel: (message: String?) -> Unit
-    ) {
+    ): Boolean {
+        if (activity.isFinishing || activity.isDestroyed || activity.supportFragmentManager.isStateSaved) {
+            return false
+        }
+
         val executor = ContextCompat.getMainExecutor(activity)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -130,11 +159,13 @@ object AppLockManager {
         }
 
         LauncherIconManager.suppressNextExternalLaunch()
-        try {
+        return try {
             BiometricPrompt(activity, executor, callback).authenticate(promptBuilder.build())
+            true
         } catch (e: Exception) {
             LauncherIconManager.clearSuppress()
             onErrorOrCancel(e.message ?: "Unable to start authentication.")
+            true
         }
     }
 

@@ -13,14 +13,19 @@ import android.widget.ImageView
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
@@ -35,6 +40,7 @@ import com.lentlog.app.ui.changelog.ChangelogData
 import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.lock.AppLockScreen
 import com.lentlog.app.ui.lock.LocalAppLockEnabled
+import com.lentlog.app.ui.lock.RootScreen
 import com.lentlog.app.ui.navigation.LentLogNavGraph
 import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogTheme
@@ -52,6 +58,7 @@ class MainActivity : FragmentActivity() {
     private var lastStopWasSuppressed = false
     private var autoPromptAttemptedForCurrentLock = false
     private var hasWindowFocusState = true
+    private var autoPromptPosted = false
 
     // Pre-attached privacy overlay for API < 31 (toggled strictly via alpha to avoid layout lag).
     private var privacyOverlay: FrameLayout? = null
@@ -69,7 +76,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.3"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.4"
 
         val container = (application as LentLogApp).container
 
@@ -77,10 +84,23 @@ class MainActivity : FragmentActivity() {
             val loadedSettings: UserSettings? by container.settingsStore.settings.collectAsStateWithLifecycle(
                 initialValue = null
             )
-            val settings = loadedSettings ?: return@setContent
+
+            // Hold a plain themed background until DataStore emits its first disk snapshot so cold
+            // starts never flash Setup or skip App Lock.
+            val settings = loadedSettings
+            if (settings == null) {
+                val systemDark = isSystemInDarkTheme()
+                val bgColor = if (systemDark) Color(0xFF181C25) else Color(0xFFFFFFFF)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bgColor)
+                )
+                return@setContent
+            }
             latestSettings = settings
 
-            // Lock cold-start state once DataStore emits so completing setup or unlocking doesn't recreate NavHost.
+            // Evaluate cold-start lock once DataStore emits.
             if (!hasEvaluatedColdStartLock) {
                 hasEvaluatedColdStartLock = true
                 if (settings.appLockEnabled) {
@@ -97,19 +117,15 @@ class MainActivity : FragmentActivity() {
 
             // Cover cold start where DataStore emits slightly after onResume().
             LaunchedEffect(settings.appLockEnabled, isLocked) {
-                if (
-                    settings.appLockEnabled &&
-                    isLocked &&
-                    !autoPromptAttemptedForCurrentLock &&
-                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                ) {
-                    autoPromptAttemptedForCurrentLock = true
-                    triggerUnlockPrompt()
+                if (settings.appLockEnabled && isLocked && !autoPromptAttemptedForCurrentLock) {
+                    scheduleAutoUnlockPrompt()
                 }
                 updateRecentsPrivacy(hasWindowFocusState)
             }
 
-            val startInSetup = remember { !settings.hasCompletedSetup }
+            // Track whether this launch began in Setup strictly to suppress What's New right after
+            // completing fresh setup; NEVER freeze NavGraph's startInSetup flag with remember {}.
+            val launchedInSetupSession = rememberSaveable { !settings.hasCompletedSetup }
             var whatsNewDismissed by remember { mutableStateOf(false) }
             val coroutineScope = rememberCoroutineScope()
 
@@ -144,9 +160,16 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val rootScreen = AppLockManager.resolveRootScreen(
+                settingsLoaded = true,
+                hasCompletedSetup = settings.hasCompletedSetup,
+                appLockEnabled = settings.appLockEnabled,
+                isLocked = isLocked
+            )
+
             val showWhatsNewOnHome = !whatsNewDismissed &&
-                !startInSetup &&
-                !isLocked &&
+                !launchedInSetupSession &&
+                rootScreen == RootScreen.HOME &&
                 ChangelogData.shouldShowWhatsNew(
                     hasCompletedSetup = settings.hasCompletedSetup,
                     currentVersionCode = appVersionCode,
@@ -163,30 +186,36 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalAppLockEnabled provides settings.appLockEnabled
                 ) {
-                    if (settings.appLockEnabled && isLocked) {
-                        AppLockScreen(
-                            errorMessage = lockErrorMessage,
-                            onUnlockClick = { triggerUnlockPrompt() }
-                        )
-                    } else {
-                        LentLogNavGraph(
-                            container = container,
-                            currentSettings = settings,
-                            startInSetup = startInSetup,
-                            currentVersionCode = appVersionCode,
-                            currentVersionName = appVersionName,
-                            whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
-                            onDismissWhatsNew = {
-                                whatsNewDismissed = true
-                                coroutineScope.launch {
-                                    container.settingsStore.markVersionSeen(appVersionCode, appVersionName)
+                    when (rootScreen) {
+                        RootScreen.LOADING -> {
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+                        RootScreen.LOCK -> {
+                            AppLockScreen(
+                                errorMessage = lockErrorMessage,
+                                onUnlockClick = { triggerUnlockPrompt() }
+                            )
+                        }
+                        RootScreen.SETUP, RootScreen.HOME -> {
+                            LentLogNavGraph(
+                                container = container,
+                                currentSettings = settings,
+                                startInSetup = rootScreen == RootScreen.SETUP,
+                                currentVersionCode = appVersionCode,
+                                currentVersionName = appVersionName,
+                                whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
+                                onDismissWhatsNew = {
+                                    whatsNewDismissed = true
+                                    coroutineScope.launch {
+                                        container.settingsStore.markVersionSeen(appVersionCode, appVersionName)
+                                    }
+                                },
+                                onSetupFinished = {
+                                    // Prevent What's New from showing immediately after brand-new setup.
+                                    whatsNewDismissed = true
                                 }
-                            },
-                            onSetupFinished = {
-                                // Prevent What's New from showing immediately after brand-new setup.
-                                whatsNewDismissed = true
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -226,10 +255,9 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         LauncherIconManager.clearSuppress()
-        val settings = latestSettings
-        if (settings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
-            autoPromptAttemptedForCurrentLock = true
-            triggerUnlockPrompt()
+        hasWindowFocusState = hasWindowFocus()
+        if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
+            scheduleAutoUnlockPrompt()
         }
         updateRecentsPrivacy(hasWindowFocusState)
     }
@@ -239,7 +267,9 @@ class MainActivity : FragmentActivity() {
         val suppressIcon = LauncherIconManager.consumeSuppressIconSwap()
         val suppressLock = LauncherIconManager.consumeSuppressAppLock()
         if (!isChangingConfigurations) {
-            if (!suppressIcon) {
+            // Only swap launcher aliases when the user explicitly changed theme so fresh installs
+            // on dark-mode Samsung One UI devices don't disable their active launcher alias.
+            if (!suppressIcon && LauncherIconManager.consumeIconSwapRequested()) {
                 pendingDarkIcon?.let { isDark ->
                     LauncherIconManager.applyLauncherIcon(this, isDark)
                 }
@@ -249,7 +279,31 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun scheduleAutoUnlockPrompt() {
+        if (autoPromptPosted || autoPromptAttemptedForCurrentLock) return
+        val decorView = window.peekDecorView() ?: return
+        autoPromptPosted = true
+        decorView.post {
+            autoPromptPosted = false
+            if (
+                !isFinishing &&
+                !isDestroyed &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                latestSettings?.appLockEnabled == true &&
+                isLocked &&
+                !autoPromptAttemptedForCurrentLock &&
+                !supportFragmentManager.isStateSaved
+            ) {
+                val started = triggerUnlockPrompt()
+                if (started) {
+                    autoPromptAttemptedForCurrentLock = true
+                }
+            }
+        }
+    }
+
     private fun updateRecentsPrivacy(hasFocus: Boolean) {
+        if (isDestroyed) return
         val appLockEnabled = latestSettings?.appLockEnabled == true
         val shouldMask = AppLockManager.shouldShowRecentsPrivacy(
             appLockEnabled = appLockEnabled,
@@ -258,13 +312,16 @@ class MainActivity : FragmentActivity() {
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.decorView.setRenderEffect(
-                if (shouldMask) {
-                    RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP)
-                } else {
-                    null
-                }
-            )
+            val decorView = window.peekDecorView() ?: return
+            runCatching {
+                decorView.setRenderEffect(
+                    if (shouldMask) {
+                        RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP)
+                    } else {
+                        null
+                    }
+                )
+            }
         } else {
             privacyOverlay?.alpha = if (shouldMask) 1f else 0f
         }
@@ -309,15 +366,15 @@ class MainActivity : FragmentActivity() {
         privacyLogoView?.setImageResource(logoRes)
     }
 
-    private fun triggerUnlockPrompt() {
+    private fun triggerUnlockPrompt(): Boolean {
         lockErrorMessage = null
-        AppLockManager.authenticate(
+        return AppLockManager.authenticate(
             activity = this,
             onSuccess = {
                 isLocked = false
                 lockErrorMessage = null
                 autoPromptAttemptedForCurrentLock = false
-                updateRecentsPrivacy(hasWindowFocusState)
+                updateRecentsPrivacy(hasWindowFocus())
             },
             onErrorOrCancel = { err ->
                 // Stay calmly on the lock screen with the Unlock button; never auto-loop.

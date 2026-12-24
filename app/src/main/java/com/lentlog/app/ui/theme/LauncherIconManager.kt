@@ -23,6 +23,45 @@ object LauncherIconManager {
     @Volatile
     private var suppressAppLock: Boolean = false
 
+    @Volatile
+    private var explicitIconSwapRequested: Boolean = false
+
+    /**
+     * Marks that the user explicitly changed their theme preference in Setup or Settings,
+     * allowing the next un-suppressed `onStop()` to swap launcher aliases if they differ.
+     */
+    fun requestIconSwap() {
+        explicitIconSwapRequested = true
+    }
+
+    /** Returns true and clears the pending explicit-swap flag. */
+    fun consumeIconSwapRequested(): Boolean {
+        val requested = explicitIconSwapRequested
+        explicitIconSwapRequested = false
+        return requested
+    }
+
+    /**
+     * Pure JVM helper deciding whether launcher aliases actually need toggling.
+     * Manifest default: `.LauncherLight` enabled (`DEFAULT` or `ENABLED`), `.LauncherDark` disabled.
+     */
+    fun shouldSwapLauncherAlias(
+        isDark: Boolean,
+        lightState: Int,
+        darkState: Int,
+        stateEnabled: Int,
+        stateDefault: Int
+    ): Boolean {
+        val lightEnabled = lightState == stateEnabled || lightState == stateDefault
+        val darkEnabled = darkState == stateEnabled
+        val alreadyMatches = if (isDark) {
+            darkEnabled && !lightEnabled
+        } else {
+            lightEnabled && !darkEnabled
+        }
+        return !alreadyMatches
+    }
+
     /**
      * Suppresses the next `onStop()` launcher icon swap AND prevents App Lock from falsely
      * re-locking while an in-app flow opens an external system Activity (file picker, share sheet,
@@ -90,7 +129,8 @@ object LauncherIconManager {
 
     /**
      * Switches between `.LauncherLight` and `.LauncherDark` activity aliases.
-     * Call from `Activity.onStop()` so changing themes never interrupts the user mid-tap.
+     * Call from `Activity.onStop()` only when the user changed theme so changing themes never
+     * interrupts mid-tap and fresh launches on Samsung One UI don't disable their active alias.
      * Note: Android home-screen launchers may take a few seconds to refresh the updated icon.
      */
     fun applyLauncherIcon(context: Context, isDark: Boolean) {
@@ -104,17 +144,17 @@ object LauncherIconManager {
             val lightState = pm.getComponentEnabledSetting(lightComponent)
             val darkState = pm.getComponentEnabledSetting(darkComponent)
 
-            // Manifest default: LauncherLight enabled, LauncherDark disabled.
-            val lightEnabled = lightState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                lightState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-            val darkEnabled = darkState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-
-            val alreadyMatches = if (isDark) {
-                darkEnabled && !lightEnabled
-            } else {
-                lightEnabled && !darkEnabled
+            if (
+                !shouldSwapLauncherAlias(
+                    isDark = isDark,
+                    lightState = lightState,
+                    darkState = darkState,
+                    stateEnabled = PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    stateDefault = PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                )
+            ) {
+                return
             }
-            if (alreadyMatches) return
 
             val (enableTarget, disableTarget) = if (isDark) {
                 darkComponent to lightComponent

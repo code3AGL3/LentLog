@@ -116,4 +116,103 @@ class AppLockManagerTest {
         // Locked and focused -> leave lock screen sharp so user can tap Unlock
         assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = true, hasWindowFocus = true))
     }
+
+    @Test
+    fun resolveRootScreenFollowsColdStartLockSetupAndHomeOrder() {
+        // Before DataStore's first emission -> never flash Setup or Home
+        org.junit.Assert.assertEquals(
+            RootScreen.LOADING,
+            AppLockManager.resolveRootScreen(
+                settingsLoaded = false,
+                hasCompletedSetup = false,
+                appLockEnabled = false,
+                isLocked = false
+            )
+        )
+
+        // Fresh install after DataStore emits -> Setup
+        org.junit.Assert.assertEquals(
+            RootScreen.SETUP,
+            AppLockManager.resolveRootScreen(
+                settingsLoaded = true,
+                hasCompletedSetup = false,
+                appLockEnabled = false,
+                isLocked = false
+            )
+        )
+
+        // After finishing setup and locking/unlocking -> ALWAYS Home, never back to Setup
+        org.junit.Assert.assertEquals(
+            RootScreen.LOCK,
+            AppLockManager.resolveRootScreen(
+                settingsLoaded = true,
+                hasCompletedSetup = true,
+                appLockEnabled = true,
+                isLocked = true
+            )
+        )
+        org.junit.Assert.assertEquals(
+            RootScreen.HOME,
+            AppLockManager.resolveRootScreen(
+                settingsLoaded = true,
+                hasCompletedSetup = true,
+                appLockEnabled = true,
+                isLocked = false
+            )
+        )
+    }
+
+    @Test
+    fun launcherAliasSwapOnlyRunsWhenExplicitAndDifferent() {
+        val stateDefault = 0
+        val stateEnabled = 1
+        val stateDisabled = 2
+
+        // Manifest default: LauncherLight = DEFAULT (enabled), LauncherDark = DEFAULT (disabled)
+        assertFalse(
+            LauncherIconManager.shouldSwapLauncherAlias(
+                isDark = false,
+                lightState = stateDefault,
+                darkState = stateDefault,
+                stateEnabled = stateEnabled,
+                stateDefault = stateDefault
+            )
+        )
+        assertTrue(
+            LauncherIconManager.shouldSwapLauncherAlias(
+                isDark = true,
+                lightState = stateDefault,
+                darkState = stateDefault,
+                stateEnabled = stateEnabled,
+                stateDefault = stateDefault
+            )
+        )
+
+        // Already dark: LauncherLight = DISABLED, LauncherDark = ENABLED
+        assertFalse(
+            LauncherIconManager.shouldSwapLauncherAlias(
+                isDark = true,
+                lightState = stateDisabled,
+                darkState = stateEnabled,
+                stateEnabled = stateEnabled,
+                stateDefault = stateDefault
+            )
+        )
+        assertTrue(
+            LauncherIconManager.shouldSwapLauncherAlias(
+                isDark = false,
+                lightState = stateDisabled,
+                darkState = stateEnabled,
+                stateEnabled = stateEnabled,
+                stateDefault = stateDefault
+            )
+        )
+
+        // Explicit request flag is false by default and consumed once
+        LauncherIconManager.consumeIconSwapRequested()
+        assertFalse(LauncherIconManager.consumeIconSwapRequested())
+        LauncherIconManager.requestIconSwap()
+        assertTrue(LauncherIconManager.consumeIconSwapRequested())
+        assertFalse(LauncherIconManager.consumeIconSwapRequested())
+    }
 }

@@ -120,17 +120,20 @@ fun LentLogNavGraph(
                     }
                 },
                 onSelectTheme = { mode ->
+                    com.lentlog.app.ui.theme.LauncherIconManager.requestIconSwap()
                     coroutineScope.launch {
                         container.settingsStore.setThemeMode(mode)
                     }
                 },
                 onFinishSetup = {
                     coroutineScope.launch {
-                        // Mark current version seen on fresh install so What's New doesn't appear right after setup.
-                        container.settingsStore.completeSetupAndMarkVersionSeen(
-                            versionCode = currentVersionCode,
-                            versionName = currentVersionName
-                        )
+                        // Mark current version seen non-cancellably so minimizing mid-tap never drops setup state.
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            container.settingsStore.completeSetupAndMarkVersionSeen(
+                                versionCode = currentVersionCode,
+                                versionName = currentVersionName
+                            )
+                        }
                         onSetupFinished()
                         navController.navigate(Routes.HOME) {
                             popUpTo(0) { inclusive = true }
