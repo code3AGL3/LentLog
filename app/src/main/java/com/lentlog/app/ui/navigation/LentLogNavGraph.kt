@@ -2,11 +2,15 @@ package com.lentlog.app.ui.navigation
 
 import android.util.Base64
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,32 +75,37 @@ fun LentLogNavGraph(
     val coroutineScope = rememberCoroutineScope()
 
     val startRoute = if (startInSetup) Routes.SETUP else Routes.HOME
+    val navAnimationSpec = tween<androidx.compose.ui.unit.IntOffset>(
+        durationMillis = 280,
+        easing = FastOutSlowInEasing
+    )
 
     NavHost(
         navController = navController,
         startDestination = startRoute,
+        modifier = Modifier.background(MaterialTheme.colorScheme.background),
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         }
     ) {
@@ -187,7 +196,8 @@ fun LentLogNavGraph(
                 factory = PersonLedgerViewModel.Factory(
                     personKey = personKey,
                     repository = container.loanRepository,
-                    settingsStore = container.settingsStore
+                    settingsStore = container.settingsStore,
+                    initialCurrencySymbol = currentSettings.currencySymbol
                 )
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

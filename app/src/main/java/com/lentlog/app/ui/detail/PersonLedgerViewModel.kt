@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,14 +22,38 @@ import kotlinx.coroutines.launch
 class PersonLedgerViewModel(
     private val personKey: String,
     private val repository: LoanRepository,
-    settingsStore: SettingsStore
+    settingsStore: SettingsStore,
+    initialCurrencySymbol: String = "₹"
 ) : ViewModel() {
 
-    private val todayFlow = MutableStateFlow(DateUtils.todayEpochDay())
+    private val initialToday = DateUtils.todayEpochDay()
+    private val todayFlow = MutableStateFlow(initialToday)
     private val shouldNavigateBack = MutableStateFlow(false)
 
     private val summariesFlow = todayFlow.flatMapLatest { today ->
         repository.observeLoanSummaries(today)
+    }
+
+    private val initialState: PersonLedgerUiState = run {
+        val cachedSummaries = repository.getCachedLoanSummaries(initialToday)
+        if (cachedSummaries != null) {
+            val people = LoanCalculations.groupByPerson(cachedSummaries)
+            val person = people.firstOrNull { it.personKey == personKey }
+            if (person != null) {
+                PersonLedgerUiState(
+                    person = person,
+                    currencySymbol = initialCurrencySymbol,
+                    borrowerSuggestions = LoanCalculations.deduplicateBorrowerSuggestions(cachedSummaries),
+                    todayEpochDay = initialToday,
+                    isLoading = false,
+                    shouldNavigateBack = false
+                )
+            } else {
+                PersonLedgerUiState(currencySymbol = initialCurrencySymbol, todayEpochDay = initialToday)
+            }
+        } else {
+            PersonLedgerUiState(currencySymbol = initialCurrencySymbol, todayEpochDay = initialToday)
+        }
     }
 
     val uiState: StateFlow<PersonLedgerUiState> = combine(
@@ -47,10 +72,10 @@ class PersonLedgerViewModel(
             isLoading = false,
             shouldNavigateBack = navigateBack || person == null
         )
-    }.stateIn(
+    }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PersonLedgerUiState()
+        initialValue = initialState
     )
 
     fun refreshToday() {
@@ -130,11 +155,12 @@ class PersonLedgerViewModel(
     class Factory(
         private val personKey: String,
         private val repository: LoanRepository,
-        private val settingsStore: SettingsStore
+        private val settingsStore: SettingsStore,
+        private val initialCurrencySymbol: String = "₹"
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PersonLedgerViewModel(personKey, repository, settingsStore) as T
+            return PersonLedgerViewModel(personKey, repository, settingsStore, initialCurrencySymbol) as T
         }
     }
 }

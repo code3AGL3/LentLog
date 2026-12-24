@@ -21,6 +21,9 @@ interface LoanRepository {
     fun observeLoanSummary(loanId: Long, todayEpochDay: Long = DateUtils.todayEpochDay()): Flow<LoanSummary?>
     fun observeBorrowerNames(): Flow<List<String>>
 
+    /** Optional in-memory cache of the most recent loan summaries for instant frame-0 screen transitions. */
+    fun getCachedLoanSummaries(todayEpochDay: Long = DateUtils.todayEpochDay()): List<LoanSummary>? = null
+
     suspend fun getAllLoansWithRepayments(): List<LoanWithRepayments>
     suspend fun saveLoan(
         id: Long?,
@@ -58,10 +61,20 @@ class RoomLoanRepository(
     private val database: LentLogDatabase? = null
 ) : LoanRepository {
 
+    @Volatile
+    private var cachedSummaries: Pair<Long, List<LoanSummary>>? = null
+
     override fun observeLoanSummaries(todayEpochDay: Long): Flow<List<LoanSummary>> {
         return loanDao.observeAllLoansWithRepayments().map { list ->
-            list.map { it.toSummary(todayEpochDay) }
+            val mapped = list.map { it.toSummary(todayEpochDay) }
+            cachedSummaries = todayEpochDay to mapped
+            mapped
         }
+    }
+
+    override fun getCachedLoanSummaries(todayEpochDay: Long): List<LoanSummary>? {
+        val snapshot = cachedSummaries ?: return null
+        return if (snapshot.first == todayEpochDay) snapshot.second else null
     }
 
     override fun observeLoanSummary(loanId: Long, todayEpochDay: Long): Flow<LoanSummary?> {

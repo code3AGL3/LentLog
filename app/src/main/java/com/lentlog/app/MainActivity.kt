@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.2"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.3"
 
         val container = (application as LentLogApp).container
 

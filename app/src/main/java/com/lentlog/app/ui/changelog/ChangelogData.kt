@@ -13,6 +13,18 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.3",
+            releaseDate = "24 Dec 2026",
+            newFeatures = listOf(
+                "Instant, smooth Home to person ledger navigation with frame-0 populated content."
+            ),
+            fixes = listOf(
+                "Added an in-memory loan summary cache to seed PersonLedgerViewModel immediately and eliminate the blank opening stall.",
+                "Replaced multi-pass table auto-sizing with single-pass responsive text sizing and remembered table totals/actions.",
+                "Unified opaque 280ms FastOutSlowInEasing slide transitions across navigation routes."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.2",
             releaseDate = "24 Dec 2026",
             newFeatures = listOf(

@@ -12,8 +12,9 @@ class ChangelogDataTest {
         assertTrue(ChangelogData.entries.isNotEmpty())
         val names = ChangelogData.entries.map { it.versionName }
         assertEquals(names.size, names.toSet().size)
-        assertEquals("0.1.4-test.2", ChangelogData.latest.versionName)
+        assertEquals("0.1.4-test.3", ChangelogData.latest.versionName)
         assertTrue(ChangelogData.entries.all { it.releaseDate.isNotBlank() && it.newFeatures.isNotEmpty() })
+        assertTrue(names.contains("0.1.4-test.2"))
         assertTrue(names.contains("0.1.4-test.1"))
         assertTrue(names.contains("0.1.1"))
         assertTrue(names.contains("0.1.0"))
@@ -28,8 +29,8 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = false,
-                currentVersionCode = 3,
-                currentVersionName = "0.1.4-test.2",
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
                 lastSeenVersionCode = 0,
                 lastSeenVersionName = null,
                 lastSeenChangelogVersion = null
@@ -40,20 +41,20 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 3,
-                currentVersionName = "0.1.4-test.2",
-                lastSeenVersionCode = 3,
-                lastSeenVersionName = "0.1.4-test.2",
-                lastSeenChangelogVersion = "0.1.4-test.2"
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
+                lastSeenVersionCode = 4,
+                lastSeenVersionName = "0.1.4-test.3",
+                lastSeenChangelogVersion = "0.1.4-test.3"
             )
         )
 
-        // Upgrading from 0.1.4-test.1 (no lastSeenChangelogVersion yet) to 0.1.4-test.2 -> show once
+        // Upgrading from 0.1.4-test.1 (no lastSeenChangelogVersion yet) to 0.1.4-test.3 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 3,
-                currentVersionName = "0.1.4-test.2",
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
                 lastSeenVersionCode = 2,
                 lastSeenVersionName = "0.1.4-test.1",
                 lastSeenChangelogVersion = null
@@ -72,12 +73,12 @@ class ChangelogDataTest {
             )
         )
 
-        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.2 -> show once
+        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.3 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 3,
-                currentVersionName = "0.1.4-test.2",
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
                 lastSeenVersionCode = 2,
                 lastSeenVersionName = "0.1.1",
                 lastSeenChangelogVersion = null
@@ -88,11 +89,11 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 3,
-                currentVersionName = "0.1.4-test.2",
-                lastSeenVersionCode = 2,
-                lastSeenVersionName = "0.1.4-test.1",
-                lastSeenChangelogVersion = "0.1.4-test.2"
+                currentVersionCode = 4,
+                currentVersionName = "0.1.4-test.3",
+                lastSeenVersionCode = 3,
+                lastSeenVersionName = "0.1.4-test.2",
+                lastSeenChangelogVersion = "0.1.4-test.3"
             )
         )
     }

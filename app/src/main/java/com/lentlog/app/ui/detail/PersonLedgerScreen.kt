@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -76,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -124,8 +124,11 @@ private object LedgerTableSpec {
     val MenuWidth = 22.dp
 
     val HeaderFontSize = 9.5.sp
+    val NarrowHeaderFontSize = 8.4.sp
     val CellFontSize = 10.5.sp
-    val MinAutoFontSize = 7.5.sp
+    val NarrowCellFontSize = 9.6.sp
+    val DueFontSize = 8.5.sp
+    val NarrowDueFontSize = 7.6.sp
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -232,6 +235,7 @@ fun PersonLedgerScreen(
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1038,20 +1042,39 @@ private fun PersonLedgerTable(
 ) {
     val semantic = LentLogColors.semantic
     val showMixedMicroLabels = person.hasBothDirections && directionFilter == PersonDirectionFilter.ALL
+    val isNarrow = LocalConfiguration.current.screenWidthDp < 385
+    val headerFontSize = if (isNarrow) LedgerTableSpec.NarrowHeaderFontSize else LedgerTableSpec.HeaderFontSize
+    val cellFontSize = if (isNarrow) LedgerTableSpec.NarrowCellFontSize else LedgerTableSpec.CellFontSize
+    val dueFontSize = if (isNarrow) LedgerTableSpec.NarrowDueFontSize else LedgerTableSpec.DueFontSize
 
     val amountHeader = when (directionFilter) {
         PersonDirectionFilter.LENT -> "Lent ($currencySymbol)"
-        PersonDirectionFilter.BORROWED -> "Borrowed ($currencySymbol)"
+        PersonDirectionFilter.BORROWED -> if (isNarrow) "Borr. ($currencySymbol)" else "Borrowed ($currencySymbol)"
         PersonDirectionFilter.ALL -> "Amt ($currencySymbol)"
     }
 
-    val totalAmountMinor = entries.fold(0L) { acc, item -> acc + item.loan.amountMinor }
-    val totalPaidMinor = entries.fold(0L) { acc, item -> acc + item.totalReturnedMinor }
-    val totalRemainingMinor = entries.fold(0L) { acc, item -> acc + item.remainingMinor }
-    val totalStatus = when {
-        totalRemainingMinor <= 0L -> LoanStatus.SETTLED
-        entries.any { it.status == LoanStatus.OVERDUE } -> LoanStatus.OVERDUE
-        else -> LoanStatus.PENDING
+    val (totalAmountMinor, totalPaidMinor, totalRemainingMinor, totalStatus) = remember(entries) {
+        var amount = 0L
+        var paid = 0L
+        var remaining = 0L
+        var hasOverdue = false
+        for (item in entries) {
+            amount += item.loan.amountMinor
+            paid += item.totalReturnedMinor
+            remaining += item.remainingMinor
+            if (item.status == LoanStatus.OVERDUE) hasOverdue = true
+        }
+        val status = when {
+            remaining <= 0L -> LoanStatus.SETTLED
+            hasOverdue -> LoanStatus.OVERDUE
+            else -> LoanStatus.PENDING
+        }
+        TableTotals(
+            amountMinor = amount,
+            paidMinor = paid,
+            remainingMinor = remaining,
+            status = status
+        )
     }
 
     Surface(
@@ -1070,12 +1093,12 @@ private fun PersonLedgerTable(
                 horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell("Date", Modifier.weight(LedgerTableSpec.DateWeight), TextAlign.Start)
-                TableHeaderCell(amountHeader, Modifier.weight(LedgerTableSpec.LentWeight), TextAlign.End)
-                TableHeaderCell("Paid ($currencySymbol)", Modifier.weight(LedgerTableSpec.PaidWeight), TextAlign.End)
-                TableHeaderCell("Bal ($currencySymbol)", Modifier.weight(LedgerTableSpec.BalWeight), TextAlign.End)
-                TableHeaderCell("Status", Modifier.weight(LedgerTableSpec.StatusWeight), TextAlign.Center)
-                TableHeaderCell("Remark", Modifier.weight(LedgerTableSpec.RemarkWeight), TextAlign.Start)
+                TableHeaderCell("Date", headerFontSize, Modifier.weight(LedgerTableSpec.DateWeight), TextAlign.Start)
+                TableHeaderCell(amountHeader, headerFontSize, Modifier.weight(LedgerTableSpec.LentWeight), TextAlign.End)
+                TableHeaderCell("Paid ($currencySymbol)", headerFontSize, Modifier.weight(LedgerTableSpec.PaidWeight), TextAlign.End)
+                TableHeaderCell("Bal ($currencySymbol)", headerFontSize, Modifier.weight(LedgerTableSpec.BalWeight), TextAlign.End)
+                TableHeaderCell("Status", headerFontSize, Modifier.weight(LedgerTableSpec.StatusWeight), TextAlign.Center)
+                TableHeaderCell("Remark", headerFontSize, Modifier.weight(LedgerTableSpec.RemarkWeight), TextAlign.Start)
                 Spacer(modifier = Modifier.width(LedgerTableSpec.MenuWidth))
             }
 
@@ -1088,6 +1111,9 @@ private fun PersonLedgerTable(
                 val isBorrowed = entry.loan.direction == LoanDirection.BORROWED
                 val mutedContent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                 val primaryCellColor = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurface
+                val dateLabel = remember(entry.loan.lentDateEpochDay, currentYear) {
+                    DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)
+                }
 
                 Row(
                     modifier = Modifier
@@ -1100,34 +1126,33 @@ private fun PersonLedgerTable(
                     // 1. Date (kept completely clear for full 'Due 30 Dec' subtitle)
                     Column(modifier = Modifier.weight(LedgerTableSpec.DateWeight)) {
                         TableCellText(
-                            text = DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear),
+                            text = dateLabel,
                             color = primaryCellColor,
                             fontWeight = FontWeight.Medium,
+                            fontSize = cellFontSize,
                             textAlign = TextAlign.Start
                         )
                         val dueDay = entry.loan.dueDateEpochDay
                         if (dueDay != null && !isSettled) {
-                            Text(
-                                text = if (isOverdue) {
+                            val dueText = remember(dueDay, isOverdue, entry.daysOverdue, currentYear) {
+                                if (isOverdue) {
                                     "${entry.daysOverdue}d late"
                                 } else {
                                     "Due ${DateUtils.formatEpochDay(dueDay, currentYear)}"
-                                },
+                                }
+                            }
+                            Text(
+                                text = dueText,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 8.5.sp,
+                                    fontSize = dueFontSize,
                                     lineHeight = 10.sp,
-                                    letterSpacing = (-0.1).sp,
+                                    letterSpacing = (-0.15).sp,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = if (isOverdue) semantic.overdue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip,
-                                autoSize = TextAutoSize.StepBased(
-                                    minFontSize = 6.5.sp,
-                                    maxFontSize = 8.5.sp,
-                                    stepSize = 0.5.sp
-                                )
+                                overflow = TextOverflow.Clip
                             )
                         }
                     }
@@ -1137,6 +1162,7 @@ private fun PersonLedgerTable(
                         text = MoneyUtils.formatAmount(entry.loan.amountMinor, currencySymbol),
                         color = primaryCellColor,
                         fontWeight = if (isSettled) FontWeight.Normal else FontWeight.Medium,
+                        fontSize = cellFontSize,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(LedgerTableSpec.LentWeight)
                     )
@@ -1154,6 +1180,7 @@ private fun PersonLedgerTable(
                         } else {
                             FontWeight.Normal
                         },
+                        fontSize = cellFontSize,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(LedgerTableSpec.PaidWeight)
                     )
@@ -1172,6 +1199,7 @@ private fun PersonLedgerTable(
                             else -> MaterialTheme.colorScheme.onSurface
                         },
                         fontWeight = FontWeight.SemiBold,
+                        fontSize = cellFontSize,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(LedgerTableSpec.BalWeight)
                     )
@@ -1202,7 +1230,7 @@ private fun PersonLedgerTable(
                     Text(
                         text = entry.loan.note.ifBlank { "—" },
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = LedgerTableSpec.CellFontSize,
+                            fontSize = cellFontSize,
                             lineHeight = 13.sp
                         ),
                         color = when {
@@ -1217,44 +1245,46 @@ private fun PersonLedgerTable(
                     )
 
                     // 7. Trailing overflow menu
-                    val rowActions = buildList {
-                        if (!isSettled) {
+                    val rowActions = remember(entry.loan.id, isSettled, isBorrowed, entry) {
+                        buildList {
+                            if (!isSettled) {
+                                add(
+                                    OverflowMenuAction(
+                                        label = if (isBorrowed) "Record payment" else "Record return",
+                                        icon = Icons.AutoMirrored.Rounded.CallReceived,
+                                        onClick = { onRecordReturnForEntry(entry) }
+                                    )
+                                )
+                            }
                             add(
                                 OverflowMenuAction(
-                                    label = if (isBorrowed) "Record payment" else "Record return",
-                                    icon = Icons.AutoMirrored.Rounded.CallReceived,
-                                    onClick = { onRecordReturnForEntry(entry) }
+                                    label = "Edit entry",
+                                    icon = Icons.Rounded.Edit,
+                                    onClick = { onEditEntry(entry) }
+                                )
+                            )
+                            add(
+                                OverflowMenuAction(
+                                    label = "View repayments",
+                                    icon = Icons.Rounded.Visibility,
+                                    onClick = { onViewEntryRepayments(entry) }
+                                )
+                            )
+                            add(
+                                OverflowMenuAction(
+                                    label = "Delete entry",
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    destructive = true,
+                                    onClick = { onDeleteEntry(entry) }
                                 )
                             )
                         }
-                        add(
-                            OverflowMenuAction(
-                                label = "Edit entry",
-                                icon = Icons.Rounded.Edit,
-                                onClick = { onEditEntry(entry) }
-                            )
-                        )
-                        add(
-                            OverflowMenuAction(
-                                label = "View repayments",
-                                icon = Icons.Rounded.Visibility,
-                                onClick = { onViewEntryRepayments(entry) }
-                            )
-                        )
-                        add(
-                            OverflowMenuAction(
-                                label = "Delete entry",
-                                icon = Icons.Rounded.DeleteOutline,
-                                destructive = true,
-                                onClick = { onDeleteEntry(entry) }
-                            )
-                        )
                     }
 
                     OverflowActionMenu(
                         actions = rowActions,
                         compact = true,
-                        contentDescription = "Actions for ${DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)} entry",
+                        contentDescription = "Actions for $dateLabel entry",
                         modifier = Modifier.width(LedgerTableSpec.MenuWidth)
                     )
                 }
@@ -1281,6 +1311,7 @@ private fun PersonLedgerTable(
                     text = "Total",
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
+                    fontSize = cellFontSize,
                     textAlign = TextAlign.Start,
                     modifier = Modifier.weight(LedgerTableSpec.DateWeight)
                 )
@@ -1288,6 +1319,7 @@ private fun PersonLedgerTable(
                     text = MoneyUtils.formatAmount(totalAmountMinor, currencySymbol),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
+                    fontSize = cellFontSize,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(LedgerTableSpec.LentWeight)
                 )
@@ -1303,6 +1335,7 @@ private fun PersonLedgerTable(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     fontWeight = FontWeight.Bold,
+                    fontSize = cellFontSize,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(LedgerTableSpec.PaidWeight)
                 )
@@ -1321,6 +1354,7 @@ private fun PersonLedgerTable(
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                     fontWeight = FontWeight.Bold,
+                    fontSize = cellFontSize,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(LedgerTableSpec.BalWeight)
                 )
@@ -1355,29 +1389,33 @@ private fun PersonLedgerTable(
     }
 }
 
+private data class TableTotals(
+    val amountMinor: Long,
+    val paidMinor: Long,
+    val remainingMinor: Long,
+    val status: LoanStatus
+)
+
 @Composable
 private fun TableHeaderCell(
     text: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier,
     textAlign: TextAlign = TextAlign.Start
 ) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = LedgerTableSpec.HeaderFontSize,
+            fontSize = fontSize,
             lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.1).sp
         ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = textAlign,
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Clip,
-        autoSize = TextAutoSize.StepBased(
-            minFontSize = 6.sp,
-            maxFontSize = LedgerTableSpec.HeaderFontSize,
-            stepSize = 0.5.sp
-        ),
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }
@@ -1387,13 +1425,14 @@ private fun TableCellText(
     text: String,
     color: Color,
     fontWeight: FontWeight,
+    fontSize: androidx.compose.ui.unit.TextUnit,
     textAlign: TextAlign,
     modifier: Modifier = Modifier
 ) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = LedgerTableSpec.CellFontSize,
+            fontSize = fontSize,
             lineHeight = 13.sp,
             fontWeight = fontWeight,
             fontFeatureSettings = "tnum"
@@ -1403,11 +1442,6 @@ private fun TableCellText(
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(
-            minFontSize = LedgerTableSpec.MinAutoFontSize,
-            maxFontSize = LedgerTableSpec.CellFontSize,
-            stepSize = 0.5.sp
-        ),
         modifier = modifier
     )
 }
