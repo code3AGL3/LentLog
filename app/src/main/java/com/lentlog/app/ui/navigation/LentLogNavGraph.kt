@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -17,6 +18,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.data.repository.AppContainer
 import com.lentlog.app.ui.detail.PersonLedgerScreen
 import com.lentlog.app.ui.detail.PersonLedgerViewModel
@@ -24,8 +26,12 @@ import com.lentlog.app.ui.home.HomeScreen
 import com.lentlog.app.ui.home.HomeViewModel
 import com.lentlog.app.ui.settings.SettingsScreen
 import com.lentlog.app.ui.settings.SettingsViewModel
+import com.lentlog.app.ui.setup.SetupScreen
+import com.lentlog.app.ui.theme.LentLogColors
+import kotlinx.coroutines.launch
 
 private object Routes {
+    const val SETUP = "setup"
     const val HOME = "home"
     const val LEDGER = "ledger/{personKeyEncoded}"
     const val SETTINGS = "settings"
@@ -47,13 +53,18 @@ private object Routes {
 }
 
 @Composable
-fun LentLogNavGraph(container: AppContainer) {
+fun LentLogNavGraph(
+    container: AppContainer,
+    currentSettings: UserSettings = UserSettings(),
+    startInSetup: Boolean = false
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     NavHost(
         navController = navController,
-        startDestination = Routes.HOME,
+        startDestination = if (startInSetup) Routes.SETUP else Routes.HOME,
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -79,6 +90,33 @@ fun LentLogNavGraph(container: AppContainer) {
             )
         }
     ) {
+        composable(Routes.SETUP) {
+            SetupScreen(
+                currentCurrency = currentSettings.currencySymbol,
+                currentThemeMode = currentSettings.themeMode,
+                isDark = LentLogColors.isDark,
+                onSelectCurrency = { symbol ->
+                    coroutineScope.launch {
+                        container.settingsStore.setCurrencySymbol(symbol)
+                    }
+                },
+                onSelectTheme = { mode ->
+                    coroutineScope.launch {
+                        container.settingsStore.setThemeMode(mode)
+                    }
+                },
+                onFinishSetup = {
+                    coroutineScope.launch {
+                        container.settingsStore.setHasCompletedSetup(true)
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
+
         composable(Routes.HOME) {
             val viewModel: HomeViewModel = viewModel(
                 factory = HomeViewModel.Factory(
@@ -178,7 +216,12 @@ fun LentLogNavGraph(container: AppContainer) {
                 },
                 onConfirmImport = viewModel::confirmImport,
                 onDismissImport = viewModel::dismissPendingImport,
-                onStatusMessageShown = viewModel::clearStatusMessage
+                onStatusMessageShown = viewModel::clearStatusMessage,
+                onReplaySetup = {
+                    navController.navigate(Routes.SETUP) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
     }

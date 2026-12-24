@@ -30,7 +30,8 @@ private fun SettingsLightPreview() {
             onImportUriSelected = {},
             onConfirmImport = {},
             onDismissImport = {},
-            onStatusMessageShown = {}
+            onStatusMessageShown = {},
+            onReplaySetup = {}
         )
     }
 }
@@ -58,7 +59,8 @@ private fun SettingsDarkPreview() {
             onImportUriSelected = {},
             onConfirmImport = {},
             onDismissImport = {},
-            onStatusMessageShown = {}
+            onStatusMessageShown = {},
+            onReplaySetup = {}
         )
     }
 }
