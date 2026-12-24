@@ -53,6 +53,7 @@ private val DarkSemanticColors = SemanticColors(
 )
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 private val LightColorScheme = lightColorScheme(
     primary = NeutralLightPrimary,
@@ -135,7 +136,10 @@ fun LentLogTheme(
 
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
 
-    CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
+    CompositionLocalProvider(
+        LocalSemanticColors provides semanticColors,
+        LocalIsDarkTheme provides darkTheme
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = LentLogTypography,
@@ -147,4 +151,7 @@ fun LentLogTheme(
 object LentLogColors {
     val semantic: SemanticColors
         @Composable get() = LocalSemanticColors.current
+
+    val isDark: Boolean
+        @Composable get() = LocalIsDarkTheme.current
 }

@@ -1,5 +1,6 @@
 package com.lentlog.app.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,11 +33,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.lentlog.app.R
 import com.lentlog.app.domain.LoanStatus
 import com.lentlog.app.ui.theme.LentLogColors
+
+@Composable
+fun LentLogLogo(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = "LentLog"
+) {
+    Image(
+        painter = painterResource(
+            id = if (isDark) R.drawable.lentlog_logo_dark else R.drawable.lentlog_logo_light
+        ),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = ContentScale.Fit
+    )
+}
 
 @Composable
 fun StatusBadge(

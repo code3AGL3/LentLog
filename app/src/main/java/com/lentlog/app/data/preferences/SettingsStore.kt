@@ -16,14 +16,30 @@ enum class ThemeMode(val label: String) {
     DARK("Dark")
 }
 
+data class CurrencyOption(
+    val symbol: String,
+    val name: String
+)
+
 data class UserSettings(
     val currencySymbol: String = "₹",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
-    val remindersEnabled: Boolean = false
+    val remindersEnabled: Boolean = false,
+    val hasCompletedSetup: Boolean = false
 )
 
-val SUPPORTED_CURRENCIES = listOf("₹", "$", "€", "£", "¥", "A$", "C$")
+val SUPPORTED_CURRENCY_OPTIONS = listOf(
+    CurrencyOption(symbol = "₹", name = "Indian Rupee"),
+    CurrencyOption(symbol = "$", name = "US Dollar"),
+    CurrencyOption(symbol = "€", name = "Euro"),
+    CurrencyOption(symbol = "£", name = "British Pound"),
+    CurrencyOption(symbol = "¥", name = "Japanese Yen"),
+    CurrencyOption(symbol = "A$", name = "Australian Dollar"),
+    CurrencyOption(symbol = "C$", name = "Canadian Dollar")
+)
+
+val SUPPORTED_CURRENCIES = SUPPORTED_CURRENCY_OPTIONS.map { it.symbol }
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "lentlog_settings")
 
@@ -34,6 +50,7 @@ class SettingsStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
+        val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -43,7 +60,8 @@ class SettingsStore(private val context: Context) {
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "₹",
             themeMode = themeMode,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
-            remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false
+            remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
+            hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false
         )
     }
 
@@ -61,5 +79,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setRemindersEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setHasCompletedSetup(completed: Boolean) {
+        context.settingsDataStore.edit { it[Keys.HAS_COMPLETED_SETUP] = completed }
     }
 }
