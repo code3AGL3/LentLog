@@ -112,7 +112,7 @@ private fun PersonLedger360LightPreview() {
                 isLoading = false
             ),
             onNavigateBack = {},
-            onSaveLoan = { _, _, _, _, _, _ -> },
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
             onDeleteLoan = {},
             onSaveRepayment = { _, _, _, _, _ -> },
             onSaveSplitRepayments = { _, _, _ -> },
@@ -139,7 +139,7 @@ private fun PersonLedger412LightPreview() {
                 isLoading = false
             ),
             onNavigateBack = {},
-            onSaveLoan = { _, _, _, _, _, _ -> },
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
             onDeleteLoan = {},
             onSaveRepayment = { _, _, _, _, _ -> },
             onSaveSplitRepayments = { _, _, _ -> },
@@ -166,7 +166,7 @@ private fun PersonLedgerDarkPreview() {
                 isLoading = false
             ),
             onNavigateBack = {},
-            onSaveLoan = { _, _, _, _, _, _ -> },
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
             onDeleteLoan = {},
             onSaveRepayment = { _, _, _, _, _ -> },
             onSaveSplitRepayments = { _, _, _ -> },

@@ -36,6 +36,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanSummary
 import com.lentlog.app.domain.MoneyUtils
 import com.lentlog.app.domain.RepaymentAllocation
@@ -70,6 +74,7 @@ fun RecordRepaymentSheet(
     currencySymbol: String,
     unpaidEntries: List<LoanSummary>,
     initialLoanId: Long? = null,
+    initialDirection: LoanDirection? = null,
     editingRepayment: RepaymentRecord? = null,
     editingLoanSummary: LoanSummary? = null,
     onDismiss: () -> Unit,
@@ -106,6 +111,7 @@ fun RecordRepaymentSheet(
             currencySymbol = currencySymbol,
             unpaidEntries = unpaidEntries,
             initialLoanId = initialLoanId,
+            initialDirection = initialDirection,
             editingRepayment = editingRepayment,
             editingLoanSummary = editingLoanSummary,
             dateEpochDay = dateEpochDay,
@@ -148,13 +154,14 @@ fun RecordRepaymentSheet(
 
 private const val AUTO_SPLIT_SENTINEL = -1L
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun RecordRepaymentSheetContent(
     personName: String,
     currencySymbol: String,
     unpaidEntries: List<LoanSummary>,
     initialLoanId: Long? = null,
+    initialDirection: LoanDirection? = null,
     editingRepayment: RepaymentRecord? = null,
     editingLoanSummary: LoanSummary? = null,
     dateEpochDay: Long = DateUtils.todayEpochDay(),
@@ -175,7 +182,8 @@ internal fun RecordRepaymentSheetContent(
     modifier: Modifier = Modifier
 ) {
     val isEditing = editingRepayment != null
-    val orderedUnpaid = remember(unpaidEntries) {
+
+    val allUnpaidOrdered = remember(unpaidEntries) {
         unpaidEntries
             .filter { it.remainingMinor > 0L }
             .sortedWith(
@@ -183,6 +191,46 @@ internal fun RecordRepaymentSheetContent(
                     .thenBy { it.loan.createdAtEpochMillis }
                     .thenBy { it.loan.id }
             )
+    }
+
+    val unpaidLent = remember(allUnpaidOrdered) {
+        allUnpaidOrdered.filter { it.loan.direction == LoanDirection.LENT }
+    }
+    val unpaidBorrowed = remember(allUnpaidOrdered) {
+        allUnpaidOrdered.filter { it.loan.direction == LoanDirection.BORROWED }
+    }
+    val hasBothUnpaidDirections = !isEditing && unpaidLent.isNotEmpty() && unpaidBorrowed.isNotEmpty()
+
+    val resolvedInitialDirection = remember(isEditing, editingLoanSummary, initialLoanId, initialDirection, unpaidLent, unpaidBorrowed) {
+        when {
+            isEditing && editingLoanSummary != null -> editingLoanSummary.loan.direction
+            initialLoanId != null -> allUnpaidOrdered.firstOrNull { it.loan.id == initialLoanId }?.loan?.direction
+                ?: initialDirection
+                ?: if (unpaidLent.isNotEmpty()) LoanDirection.LENT else LoanDirection.BORROWED
+            initialDirection != null && (
+                (initialDirection == LoanDirection.LENT && unpaidLent.isNotEmpty()) ||
+                    (initialDirection == LoanDirection.BORROWED && unpaidBorrowed.isNotEmpty())
+                ) -> initialDirection
+            unpaidLent.isNotEmpty() -> LoanDirection.LENT
+            else -> LoanDirection.BORROWED
+        }
+    }
+
+    var selectedDirectionName by rememberSaveable(editingRepayment?.id, initialLoanId, initialDirection) {
+        mutableStateOf(resolvedInitialDirection.name)
+    }
+    val activeDirection = remember(selectedDirectionName, hasBothUnpaidDirections, resolvedInitialDirection) {
+        if (hasBothUnpaidDirections) {
+            LoanDirection.fromStorage(selectedDirectionName)
+        } else {
+            resolvedInitialDirection
+        }
+    }
+    val isBorrowed = activeDirection == LoanDirection.BORROWED
+
+    // Strictly scope selectable entries and auto-splitting to the active direction only.
+    val orderedUnpaid = remember(activeDirection, unpaidLent, unpaidBorrowed) {
+        if (activeDirection == LoanDirection.BORROWED) unpaidBorrowed else unpaidLent
     }
 
     val defaultTargetLoanId = remember(isEditing, editingRepayment?.id, initialLoanId, orderedUnpaid) {
@@ -193,7 +241,7 @@ internal fun RecordRepaymentSheetContent(
         }
     }
 
-    var selectedTargetId by rememberSaveable(editingRepayment?.id, initialLoanId) {
+    var selectedTargetId by rememberSaveable(editingRepayment?.id, initialLoanId, activeDirection.name) {
         mutableLongStateOf(defaultTargetLoanId)
     }
     var amountText by rememberSaveable(editingRepayment?.id) {
@@ -238,9 +286,9 @@ internal fun RecordRepaymentSheetContent(
         MoneyUtils.parseToMinorUnits(amountText)
     }
 
-    val splitPreview = remember(isAutoSplit, parsedPreviewAmount, orderedUnpaid, totalUnpaidMinor) {
+    val splitPreview = remember(isAutoSplit, parsedPreviewAmount, orderedUnpaid, totalUnpaidMinor, activeDirection) {
         if (isAutoSplit && parsedPreviewAmount != null && parsedPreviewAmount in 1L..totalUnpaidMinor) {
-            LoanCalculations.allocateOldestFirst(orderedUnpaid, parsedPreviewAmount)
+            LoanCalculations.allocateOldestFirst(orderedUnpaid, parsedPreviewAmount, activeDirection)
         } else {
             emptyList()
         }
@@ -271,22 +319,67 @@ internal fun RecordRepaymentSheetContent(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                text = if (isEditing) "Edit return" else "Record return",
+                text = when {
+                    isEditing && isBorrowed -> "Edit payment"
+                    isEditing -> "Edit return"
+                    isBorrowed -> "Record payment"
+                    else -> "Record return"
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = buildString {
-                    append("From $personName")
+                    append(if (isBorrowed) "I paid $personName" else "$personName paid me")
                     if (isEditing && editingLoanSummary != null) {
-                        append(" · ${DateUtils.formatEpochDay(editingLoanSummary.loan.lentDateEpochDay)} loan")
+                        append(" · ${DateUtils.formatEpochDay(editingLoanSummary.loan.lentDateEpochDay)} entry")
                     }
                     append(" · up to ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol)}")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (hasBothUnpaidDirections) {
+                Spacer(modifier = Modifier.height(14.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = activeDirection == LoanDirection.LENT,
+                        onClick = {
+                            selectedDirectionName = LoanDirection.LENT.name
+                            amountError = null
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        label = {
+                            Text(
+                                text = "They paid me (Lent)",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    )
+                    SegmentedButton(
+                        selected = activeDirection == LoanDirection.BORROWED,
+                        onClick = {
+                            selectedDirectionName = LoanDirection.BORROWED.name
+                            amountError = null
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        label = {
+                            Text(
+                                text = "I paid them (Borrowed)",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    )
+                }
+            }
 
             if (canChooseTarget) {
                 Spacer(modifier = Modifier.height(14.dp))
@@ -349,7 +442,7 @@ internal fun RecordRepaymentSheetContent(
                     amountText = raw.filter { it.isDigit() || it == '.' }
                     amountError = null
                 },
-                label = { Text("Amount returned") },
+                label = { Text(if (isBorrowed) "Amount paid" else "Amount returned") },
                 placeholder = { Text("0") },
                 prefix = {
                     Text(
@@ -376,7 +469,9 @@ internal fun RecordRepaymentSheetContent(
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = "Exceeds this entry. Tap to auto-split oldest first across unpaid entries.",
+                        text = "Exceeds this entry. Tap to auto-split oldest first across unpaid ${
+                            if (isBorrowed) "borrowed" else "lent"
+                        } entries.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -386,12 +481,16 @@ internal fun RecordRepaymentSheetContent(
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = LentLogColors.semantic.settledContainer
+                    color = if (isBorrowed) {
+                        LentLogColors.semantic.borrowedContainer
+                    } else {
+                        LentLogColors.semantic.settledContainer
+                    }
                 ) {
                     val summaryLine = splitPreview.joinToString(" · ") { allocation ->
                         val dateLabel = entryById[allocation.loanId]?.loan?.lentDateEpochDay
                             ?.let { DateUtils.formatEpochDay(it) }
-                            ?: "loan"
+                            ?: "entry"
                         "${MoneyUtils.formatCurrency(allocation.amountMinor, currencySymbol)} → $dateLabel"
                     }
                     Text(
@@ -400,7 +499,11 @@ internal fun RecordRepaymentSheetContent(
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Medium
                         ),
-                        color = LentLogColors.semantic.onSettledContainer,
+                        color = if (isBorrowed) {
+                            LentLogColors.semantic.onBorrowedContainer
+                        } else {
+                            LentLogColors.semantic.onSettledContainer
+                        },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -464,7 +567,7 @@ internal fun RecordRepaymentSheetContent(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Date returned",
+                        text = if (isBorrowed) "Date paid" else "Date returned",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -522,7 +625,11 @@ internal fun RecordRepaymentSheetContent(
                         parsed > maxAllowedMinor -> amountError =
                             "Cannot exceed ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol)}"
                         isAutoSplit -> {
-                            val allocations = LoanCalculations.allocateOldestFirst(orderedUnpaid, parsed)
+                            val allocations = LoanCalculations.allocateOldestFirst(
+                                entries = orderedUnpaid,
+                                totalAmountMinor = parsed,
+                                direction = activeDirection
+                            )
                             if (allocations.isEmpty()) {
                                 amountError = "No unpaid entries available"
                             } else {
@@ -536,7 +643,7 @@ internal fun RecordRepaymentSheetContent(
                                 selectedEntry?.loan?.id
                             }
                             if (targetLoanId == null) {
-                                amountError = "No loan entry selected"
+                                amountError = "No entry selected"
                             } else {
                                 onSaveSingle(
                                     editingRepayment?.id,
@@ -555,7 +662,11 @@ internal fun RecordRepaymentSheetContent(
                     .heightIn(min = 48.dp)
             ) {
                 Text(
-                    text = if (isEditing) "Update" else "Save return",
+                    text = when {
+                        isEditing -> "Update"
+                        isBorrowed -> "Save payment"
+                        else -> "Save return"
+                    },
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false

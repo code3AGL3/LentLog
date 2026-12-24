@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class BackupPayload(
     val version: Int = 1,
+    val schemaVersion: Int? = null,
     val exportedAtEpochMillis: Long,
     val loans: List<BackupLoan>
 )
@@ -17,6 +18,7 @@ data class BackupLoan(
     val dueDateEpochDay: Long? = null,
     val note: String = "",
     val createdAtEpochMillis: Long = 0L,
+    val direction: String = "LENT",
     val repayments: List<BackupRepayment> = emptyList()
 )
 

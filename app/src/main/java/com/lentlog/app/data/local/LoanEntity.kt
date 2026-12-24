@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanRecord
 
 @Entity(
@@ -27,7 +28,9 @@ data class LoanEntity(
     @ColumnInfo(name = "note")
     val note: String,
     @ColumnInfo(name = "created_at_epoch_millis")
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    @ColumnInfo(name = "direction", defaultValue = "LENT")
+    val direction: String = LoanDirection.LENT.storageValue
 ) {
     fun toDomain(): LoanRecord = LoanRecord(
         id = id,
@@ -36,6 +39,7 @@ data class LoanEntity(
         lentDateEpochDay = lentDateEpochDay,
         dueDateEpochDay = dueDateEpochDay,
         note = note,
-        createdAtEpochMillis = createdAtEpochMillis
+        createdAtEpochMillis = createdAtEpochMillis,
+        direction = LoanDirection.fromStorage(direction)
     )
 }

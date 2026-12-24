@@ -44,6 +44,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -72,9 +75,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
 import com.lentlog.app.domain.LoanSummary
 import com.lentlog.app.domain.MoneyUtils
+import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.PersonRepaymentItem
 import com.lentlog.app.domain.PersonSummary
 import com.lentlog.app.domain.RepaymentAllocation
@@ -122,7 +127,8 @@ fun PersonLedgerScreen(
         amountMinor: Long,
         lentDateEpochDay: Long,
         dueDateEpochDay: Long?,
-        note: String
+        note: String,
+        direction: LoanDirection
     ) -> Unit,
     onDeleteLoan: (Long) -> Unit,
     onSaveRepayment: (
@@ -157,8 +163,10 @@ fun PersonLedgerScreen(
 
     var showLoanEditor by remember { mutableStateOf(false) }
     var editingLoanSummary by remember { mutableStateOf<LoanSummary?>(null) }
+    var editorInitialDirection by remember { mutableStateOf(LoanDirection.LENT) }
     var showRepaymentSheet by remember { mutableStateOf(false) }
     var repaymentInitialLoanId by remember { mutableStateOf<Long?>(null) }
+    var repaymentInitialDirection by remember { mutableStateOf<LoanDirection?>(null) }
     var editingRepaymentItem by remember { mutableStateOf<PersonRepaymentItem?>(null) }
     var viewingEntryId by remember { mutableStateOf<Long?>(null) }
     var deletingLoan by remember { mutableStateOf<LoanSummary?>(null) }
@@ -166,6 +174,16 @@ fun PersonLedgerScreen(
     var sortNewestFirst by rememberSaveable { mutableStateOf(false) }
 
     val person = uiState.person
+    var tableDirectionFilter by rememberSaveable(person?.personKey) {
+        mutableStateOf(PersonDirectionFilter.ALL)
+    }
+    val effectiveTableFilter = if (person?.hasBothDirections == true) {
+        tableDirectionFilter
+    } else if (person?.hasBorrowed == true) {
+        PersonDirectionFilter.BORROWED
+    } else {
+        PersonDirectionFilter.LENT
+    }
     val viewingEntry = remember(person, viewingEntryId) {
         viewingEntryId?.let { id -> person?.entries?.firstOrNull { it.loan.id == id } }
     }
@@ -276,66 +294,111 @@ fun PersonLedgerScreen(
                         currencySymbol = uiState.currencySymbol,
                         onAddEntry = {
                             editingLoanSummary = null
+                            editorInitialDirection = when (effectiveTableFilter) {
+                                PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+                                PersonDirectionFilter.LENT -> LoanDirection.LENT
+                                PersonDirectionFilter.ALL -> if (person.hasBorrowed && !person.hasLent) {
+                                    LoanDirection.BORROWED
+                                } else {
+                                    LoanDirection.LENT
+                                }
+                            }
                             showLoanEditor = true
                         },
                         onRecordReturn = {
                             editingRepaymentItem = null
-                            repaymentInitialLoanId = person.unpaidEntriesOldestFirst.firstOrNull()?.loan?.id
+                            repaymentInitialDirection = when (effectiveTableFilter) {
+                                PersonDirectionFilter.LENT -> LoanDirection.LENT
+                                PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+                                PersonDirectionFilter.ALL -> null
+                            }
+                            val targetList = when (repaymentInitialDirection) {
+                                LoanDirection.LENT -> person.unpaidLentOldestFirst
+                                LoanDirection.BORROWED -> person.unpaidBorrowedOldestFirst
+                                null -> person.unpaidEntriesOldestFirst
+                            }
+                            repaymentInitialLoanId = targetList.firstOrNull()?.loan?.id
+                                ?: person.unpaidEntriesOldestFirst.firstOrNull()?.loan?.id
                             showRepaymentSheet = true
                         }
                     )
                 }
 
                 item(key = "table_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Entries",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "· ${person.entryCount}",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (person.entryCount > 1) {
-                            Surface(
-                                onClick = { sortNewestFirst = !sortNewestFirst },
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Text(
+                                    text = "Entries",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "· ${person.entriesForDirection(effectiveTableFilter).size}",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (person.entryCount > 1) {
+                                Surface(
+                                    onClick = { sortNewestFirst = !sortNewestFirst },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SwapVert,
-                                        contentDescription = "Toggle entry sort order",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = if (sortNewestFirst) "Newest first" else "Oldest first",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Medium
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapVert,
+                                            contentDescription = "Toggle entry sort order",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (sortNewestFirst) "Newest first" else "Oldest first",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Medium
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (person.hasBothDirections) {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                PersonDirectionFilter.entries.forEachIndexed { index, option ->
+                                    SegmentedButton(
+                                        selected = tableDirectionFilter == option,
+                                        onClick = { tableDirectionFilter = option },
+                                        shape = SegmentedButtonDefaults.itemShape(
+                                            index = index,
+                                            count = PersonDirectionFilter.entries.size
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        label = {
+                                            Text(
+                                                text = option.label,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -344,22 +407,26 @@ fun PersonLedgerScreen(
                 }
 
                 item(key = "ledger_table") {
-                    val displayedEntries = remember(person.entries, sortNewestFirst) {
-                        if (sortNewestFirst) person.entries.reversed() else person.entries
+                    val displayedEntries = remember(person.entries, effectiveTableFilter, sortNewestFirst) {
+                        val base = person.entriesForDirection(effectiveTableFilter)
+                        if (sortNewestFirst) base.reversed() else base
                     }
                     PersonLedgerTable(
                         person = person,
                         entries = displayedEntries,
+                        directionFilter = effectiveTableFilter,
                         currencySymbol = uiState.currencySymbol,
                         currentYear = currentYear,
                         onRowClick = { entry -> viewingEntryId = entry.loan.id },
                         onRecordReturnForEntry = { entry ->
                             editingRepaymentItem = null
                             repaymentInitialLoanId = entry.loan.id
+                            repaymentInitialDirection = entry.loan.direction
                             showRepaymentSheet = true
                         },
                         onEditEntry = { entry ->
                             editingLoanSummary = entry
+                            editorInitialDirection = entry.loan.direction
                             showLoanEditor = true
                         },
                         onViewEntryRepayments = { entry ->
@@ -384,7 +451,7 @@ fun PersonLedgerScreen(
                         )
                         Text(
                             text = "${person.repayments.size} ${
-                                if (person.repayments.size == 1) "return" else "returns"
+                                if (person.repayments.size == 1) "entry" else "entries"
                             }",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -396,8 +463,8 @@ fun PersonLedgerScreen(
                     item(key = "empty_repayments") {
                         EmptyStateView(
                             icon = Icons.Rounded.History,
-                            title = "No returns recorded yet",
-                            subtitle = "Use \"Record return\" to apply a payment to a specific entry or split oldest first."
+                            title = "No repayments recorded yet",
+                            subtitle = "Use \"Record return\" or \"Record payment\" to apply against a specific entry or split oldest first."
                         )
                     }
                 } else {
@@ -409,6 +476,7 @@ fun PersonLedgerScreen(
                             onEdit = { item ->
                                 editingRepaymentItem = item
                                 repaymentInitialLoanId = item.loan.id
+                                repaymentInitialDirection = item.loan.direction
                                 showRepaymentSheet = true
                             },
                             onDelete = { item -> deletingRepaymentItem = item }
@@ -426,13 +494,14 @@ fun PersonLedgerScreen(
             borrowerSuggestions = uiState.borrowerSuggestions,
             editingLoan = editing?.loan,
             initialPersonName = if (editing == null) person.displayName else "",
+            initialDirection = editing?.loan?.direction ?: editorInitialDirection,
             existingReturnedMinor = editing?.totalReturnedMinor ?: 0L,
             onDismiss = {
                 showLoanEditor = false
                 editingLoanSummary = null
             },
-            onSave = { id, name, amountMinor, lentDay, dueDay, note ->
-                onSaveLoan(id, name, amountMinor, lentDay, dueDay, note)
+            onSave = { id, name, amountMinor, lentDay, dueDay, note, direction ->
+                onSaveLoan(id, name, amountMinor, lentDay, dueDay, note, direction)
                 showLoanEditor = false
                 editingLoanSummary = null
             }
@@ -450,24 +519,28 @@ fun PersonLedgerScreen(
                 currencySymbol = uiState.currencySymbol,
                 unpaidEntries = person.unpaidEntriesOldestFirst,
                 initialLoanId = repaymentInitialLoanId,
+                initialDirection = repaymentInitialDirection,
                 editingRepayment = editingItem?.repayment,
                 editingLoanSummary = editingLoanSummary,
                 onDismiss = {
                     showRepaymentSheet = false
                     editingRepaymentItem = null
                     repaymentInitialLoanId = null
+                    repaymentInitialDirection = null
                 },
                 onSaveSingle = { id, loanId, amountMinor, dateEpochDay, note ->
                     onSaveRepayment(id, loanId, amountMinor, dateEpochDay, note)
                     showRepaymentSheet = false
                     editingRepaymentItem = null
                     repaymentInitialLoanId = null
+                    repaymentInitialDirection = null
                 },
                 onSaveSplit = { allocations, dateEpochDay, note ->
                     onSaveSplitRepayments(allocations, dateEpochDay, note)
                     showRepaymentSheet = false
                     editingRepaymentItem = null
                     repaymentInitialLoanId = null
+                    repaymentInitialDirection = null
                 }
             )
         }
@@ -484,17 +557,20 @@ fun PersonLedgerScreen(
                 viewingEntryId = null
                 editingRepaymentItem = null
                 repaymentInitialLoanId = viewingEntry.loan.id
+                repaymentInitialDirection = viewingEntry.loan.direction
                 showRepaymentSheet = true
             },
             onEditLoan = {
                 viewingEntryId = null
                 editingLoanSummary = viewingEntry
+                editorInitialDirection = viewingEntry.loan.direction
                 showLoanEditor = true
             },
             onEditRepayment = { repayment ->
                 viewingEntryId = null
                 editingRepaymentItem = PersonRepaymentItem(repayment = repayment, loan = viewingEntry.loan)
                 repaymentInitialLoanId = viewingEntry.loan.id
+                repaymentInitialDirection = viewingEntry.loan.direction
                 showRepaymentSheet = true
             },
             onDeleteRepayment = { repayment ->
@@ -549,6 +625,13 @@ fun PersonLedgerScreen(
     }
 }
 
+private data class LedgerHeadline(
+    val label: String,
+    val value: String,
+    val subtitle: String,
+    val color: Color
+)
+
 @Composable
 private fun PersonLedgerSummaryCard(
     person: PersonSummary,
@@ -557,12 +640,84 @@ private fun PersonLedgerSummaryCard(
     onRecordReturn: () -> Unit
 ) {
     val semantic = LentLogColors.semantic
+    val isSettled = person.status == LoanStatus.SETTLED
+    val isBorrowedOnly = person.hasBorrowed && !person.hasLent
 
-    val balanceColor = when (person.status) {
-        LoanStatus.SETTLED -> semantic.settled
-        LoanStatus.OVERDUE -> MaterialTheme.colorScheme.onSurface
-        LoanStatus.PENDING -> MaterialTheme.colorScheme.onSurface
+    val headline = when {
+        isSettled -> LedgerHeadline(
+            label = if (person.hasBothDirections) "Net balance" else if (isBorrowedOnly) "You owe" else "Balance left",
+            value = "NIL",
+            subtitle = "",
+            color = semantic.settled
+        )
+        person.hasBothDirections -> when {
+            person.netRemainingMinor > 0L -> LedgerHeadline(
+                label = "Net balance",
+                value = MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol),
+                subtitle = "Owed to you",
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            person.netRemainingMinor < 0L -> LedgerHeadline(
+                label = "Net balance",
+                value = MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol),
+                subtitle = "You owe",
+                color = semantic.borrowed
+            )
+            else -> LedgerHeadline(
+                label = "Net balance",
+                value = MoneyUtils.formatCurrency(0L, currencySymbol),
+                subtitle = "Even",
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        isBorrowedOnly -> LedgerHeadline(
+            label = "You owe",
+            value = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol),
+            subtitle = "",
+            color = semantic.borrowed
+        )
+        else -> LedgerHeadline(
+            label = "Balance left",
+            value = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol),
+            subtitle = "",
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
+
+    val leftMetaLabel = when {
+        person.hasBothDirections -> "Owed to you"
+        isBorrowedOnly -> "Total borrowed"
+        else -> "Total lent"
+    }
+    val leftMetaAmount = when {
+        person.hasBothDirections -> person.lentRemainingMinor
+        isBorrowedOnly -> person.totalBorrowedMinor
+        else -> person.totalLentMinor
+    }
+    val leftMetaColor = when {
+        person.hasBothDirections && person.lentRemainingMinor > 0L -> semantic.settled
+        person.hasBothDirections -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    val rightMetaLabel = when {
+        person.hasBothDirections -> "You owe"
+        isBorrowedOnly -> "Total paid"
+        else -> "Total returned"
+    }
+    val rightMetaAmount = when {
+        person.hasBothDirections -> person.borrowedRemainingMinor
+        isBorrowedOnly -> person.totalBorrowedPaidMinor
+        else -> person.totalLentReturnedMinor
+    }
+    val rightMetaColor = when {
+        person.hasBothDirections && person.borrowedRemainingMinor > 0L -> semantic.borrowed
+        person.hasBothDirections -> MaterialTheme.colorScheme.onSurfaceVariant
+        rightMetaAmount > 0L -> if (isBorrowedOnly) semantic.borrowed else semantic.settled
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val actionLabel = if (isBorrowedOnly) "Record payment" else "Record return"
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -582,20 +737,29 @@ private fun PersonLedgerSummaryCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Balance left",
+                        text = headline.label,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (person.remainingMinor <= 0L) {
-                            "NIL"
-                        } else {
-                            MoneyUtils.formatCurrency(person.remainingMinor, currencySymbol)
-                        },
-                        style = MaterialTheme.typography.displaySmall,
-                        color = balanceColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = headline.value,
+                            style = MaterialTheme.typography.displaySmall,
+                            color = headline.color
+                        )
+                        if (headline.subtitle.isNotEmpty()) {
+                            Text(
+                                text = headline.subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = if (person.netRemainingMinor < 0L) semantic.borrowed else semantic.settled,
+                                modifier = Modifier.padding(bottom = 5.dp)
+                            )
+                        }
+                    }
                 }
                 StatusBadge(status = person.status)
             }
@@ -608,7 +772,7 @@ private fun PersonLedgerSummaryCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = semantic.settled,
+                color = if (isBorrowedOnly && !isSettled) semantic.borrowed else semantic.settled,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 gapSize = 0.dp,
                 drawStopIndicator = {}
@@ -622,39 +786,35 @@ private fun PersonLedgerSummaryCard(
             ) {
                 Column {
                     Text(
-                        text = "Total lent",
+                        text = leftMetaLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol),
+                        text = MoneyUtils.formatCurrency(leftMetaAmount, currencySymbol),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = leftMetaColor
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Total returned",
+                        text = rightMetaLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(person.totalReturnedMinor, currencySymbol),
+                        text = MoneyUtils.formatCurrency(rightMetaAmount, currencySymbol),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = if (person.totalReturnedMinor > 0L) {
-                            semantic.settled
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        color = rightMetaColor
                     )
                 }
             }
@@ -688,7 +848,7 @@ private fun PersonLedgerSummaryCard(
 
                 Button(
                     onClick = onRecordReturn,
-                    enabled = person.remainingMinor > 0L,
+                    enabled = person.hasAnyUnpaid,
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
@@ -702,7 +862,7 @@ private fun PersonLedgerSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Record return",
+                        text = actionLabel,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false
@@ -717,6 +877,7 @@ private fun PersonLedgerSummaryCard(
 private fun PersonLedgerTable(
     person: PersonSummary,
     entries: List<LoanSummary>,
+    directionFilter: PersonDirectionFilter,
     currencySymbol: String,
     currentYear: Int,
     onRowClick: (LoanSummary) -> Unit,
@@ -726,6 +887,22 @@ private fun PersonLedgerTable(
     onDeleteEntry: (LoanSummary) -> Unit
 ) {
     val semantic = LentLogColors.semantic
+    val showMixedMicroLabels = person.hasBothDirections && directionFilter == PersonDirectionFilter.ALL
+
+    val amountHeader = when (directionFilter) {
+        PersonDirectionFilter.LENT -> "Lent ($currencySymbol)"
+        PersonDirectionFilter.BORROWED -> "Borrowed ($currencySymbol)"
+        PersonDirectionFilter.ALL -> "Amt ($currencySymbol)"
+    }
+
+    val totalAmountMinor = entries.fold(0L) { acc, item -> acc + item.loan.amountMinor }
+    val totalPaidMinor = entries.fold(0L) { acc, item -> acc + item.totalReturnedMinor }
+    val totalRemainingMinor = entries.fold(0L) { acc, item -> acc + item.remainingMinor }
+    val totalStatus = when {
+        totalRemainingMinor <= 0L -> LoanStatus.SETTLED
+        entries.any { it.status == LoanStatus.OVERDUE } -> LoanStatus.OVERDUE
+        else -> LoanStatus.PENDING
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -744,7 +921,7 @@ private fun PersonLedgerTable(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TableHeaderCell("Date", Modifier.weight(LedgerTableSpec.DateWeight), TextAlign.Start)
-                TableHeaderCell("Lent ($currencySymbol)", Modifier.weight(LedgerTableSpec.LentWeight), TextAlign.End)
+                TableHeaderCell(amountHeader, Modifier.weight(LedgerTableSpec.LentWeight), TextAlign.End)
                 TableHeaderCell("Paid ($currencySymbol)", Modifier.weight(LedgerTableSpec.PaidWeight), TextAlign.End)
                 TableHeaderCell("Bal ($currencySymbol)", Modifier.weight(LedgerTableSpec.BalWeight), TextAlign.End)
                 TableHeaderCell("Status", Modifier.weight(LedgerTableSpec.StatusWeight), TextAlign.Center)
@@ -758,6 +935,7 @@ private fun PersonLedgerTable(
             entries.forEachIndexed { index, entry ->
                 val isSettled = entry.status == LoanStatus.SETTLED
                 val isOverdue = entry.status == LoanStatus.OVERDUE
+                val isBorrowed = entry.loan.direction == LoanDirection.BORROWED
                 val mutedContent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                 val primaryCellColor = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurface
 
@@ -769,7 +947,7 @@ private fun PersonLedgerTable(
                     horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 1. Date
+                    // 1. Date (kept completely clear for full 'Due 30 Dec' subtitle)
                     Column(modifier = Modifier.weight(LedgerTableSpec.DateWeight)) {
                         TableCellText(
                             text = DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear),
@@ -804,7 +982,7 @@ private fun PersonLedgerTable(
                         }
                     }
 
-                    // 2. Lent
+                    // 2. Principal Amount
                     TableCellText(
                         text = MoneyUtils.formatAmount(entry.loan.amountMinor, currencySymbol),
                         color = primaryCellColor,
@@ -813,12 +991,12 @@ private fun PersonLedgerTable(
                         modifier = Modifier.weight(LedgerTableSpec.LentWeight)
                     )
 
-                    // 3. Paid
+                    // 3. Paid (neutral onSurfaceVariant when 0)
                     TableCellText(
                         text = MoneyUtils.formatAmount(entry.totalReturnedMinor, currencySymbol),
                         color = when {
                             isSettled -> mutedContent
-                            entry.totalReturnedMinor > 0L -> semantic.settled
+                            entry.totalReturnedMinor > 0L -> if (isBorrowed) semantic.borrowed else semantic.settled
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         fontWeight = if (!isSettled && entry.totalReturnedMinor > 0L) {
@@ -840,6 +1018,7 @@ private fun PersonLedgerTable(
                         color = when {
                             entry.remainingMinor == 0L -> semantic.settled
                             isOverdue -> semantic.overdue
+                            isBorrowed -> semantic.borrowed
                             else -> MaterialTheme.colorScheme.onSurface
                         },
                         fontWeight = FontWeight.SemiBold,
@@ -847,12 +1026,26 @@ private fun PersonLedgerTable(
                         modifier = Modifier.weight(LedgerTableSpec.BalWeight)
                     )
 
-                    // 5. Status
-                    Box(
+                    // 5. Status (+ subtle Lent/Borrowed micro-label on mixed 'All' view)
+                    Column(
                         modifier = Modifier.weight(LedgerTableSpec.StatusWeight),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         StatusBadge(status = entry.status, compact = true)
+                        if (showMixedMicroLabels) {
+                            Text(
+                                text = entry.loan.direction.shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 7.5.sp,
+                                    lineHeight = 9.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = if (isBorrowed) semantic.borrowed else semantic.settled,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
                     // 6. Remark
@@ -878,7 +1071,7 @@ private fun PersonLedgerTable(
                         if (!isSettled) {
                             add(
                                 OverflowMenuAction(
-                                    label = "Record return",
+                                    label = if (isBorrowed) "Record payment" else "Record return",
                                     icon = Icons.AutoMirrored.Rounded.CallReceived,
                                     onClick = { onRecordReturnForEntry(entry) }
                                 )
@@ -886,7 +1079,7 @@ private fun PersonLedgerTable(
                         }
                         add(
                             OverflowMenuAction(
-                                label = "Edit loan",
+                                label = "Edit entry",
                                 icon = Icons.Rounded.Edit,
                                 onClick = { onEditEntry(entry) }
                             )
@@ -900,7 +1093,7 @@ private fun PersonLedgerTable(
                         )
                         add(
                             OverflowMenuAction(
-                                label = "Delete loan",
+                                label = "Delete entry",
                                 icon = Icons.Rounded.DeleteOutline,
                                 destructive = true,
                                 onClick = { onDeleteEntry(entry) }
@@ -911,7 +1104,7 @@ private fun PersonLedgerTable(
                     OverflowActionMenu(
                         actions = rowActions,
                         compact = true,
-                        contentDescription = "Actions for ${DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)} loan",
+                        contentDescription = "Actions for ${DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)} entry",
                         modifier = Modifier.width(LedgerTableSpec.MenuWidth)
                     )
                 }
@@ -942,16 +1135,20 @@ private fun PersonLedgerTable(
                     modifier = Modifier.weight(LedgerTableSpec.DateWeight)
                 )
                 TableCellText(
-                    text = MoneyUtils.formatAmount(person.totalLentMinor, currencySymbol),
+                    text = MoneyUtils.formatAmount(totalAmountMinor, currencySymbol),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(LedgerTableSpec.LentWeight)
                 )
                 TableCellText(
-                    text = MoneyUtils.formatAmount(person.totalReturnedMinor, currencySymbol),
-                    color = if (person.totalReturnedMinor > 0L) {
-                        semantic.settled
+                    text = MoneyUtils.formatAmount(totalPaidMinor, currencySymbol),
+                    color = if (totalPaidMinor > 0L) {
+                        if (directionFilter == PersonDirectionFilter.BORROWED) {
+                            semantic.borrowed
+                        } else {
+                            semantic.settled
+                        }
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -960,15 +1157,18 @@ private fun PersonLedgerTable(
                     modifier = Modifier.weight(LedgerTableSpec.PaidWeight)
                 )
                 TableCellText(
-                    text = if (person.remainingMinor == 0L) {
+                    text = if (totalRemainingMinor == 0L) {
                         "NIL"
+                    } else if (showMixedMicroLabels) {
+                        MoneyUtils.formatAmount(kotlin.math.abs(person.netRemainingMinor), currencySymbol)
                     } else {
-                        MoneyUtils.formatAmount(person.remainingMinor, currencySymbol)
+                        MoneyUtils.formatAmount(totalRemainingMinor, currencySymbol)
                     },
-                    color = if (person.remainingMinor == 0L) {
-                        semantic.settled
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        totalRemainingMinor == 0L -> semantic.settled
+                        showMixedMicroLabels && person.netRemainingMinor < 0L -> semantic.borrowed
+                        directionFilter == PersonDirectionFilter.BORROWED -> semantic.borrowed
+                        else -> MaterialTheme.colorScheme.onSurface
                     },
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.End,
@@ -978,9 +1178,27 @@ private fun PersonLedgerTable(
                     modifier = Modifier.weight(LedgerTableSpec.StatusWeight),
                     contentAlignment = Alignment.Center
                 ) {
-                    StatusBadge(status = person.status, compact = true)
+                    StatusBadge(status = totalStatus, compact = true)
                 }
-                Spacer(modifier = Modifier.weight(LedgerTableSpec.RemarkWeight))
+                if (showMixedMicroLabels && totalRemainingMinor > 0L) {
+                    Text(
+                        text = when {
+                            person.netRemainingMinor > 0L -> "Net owed"
+                            person.netRemainingMinor < 0L -> "Net owe"
+                            else -> "Net even"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(LedgerTableSpec.RemarkWeight)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(LedgerTableSpec.RemarkWeight))
+                }
                 Spacer(modifier = Modifier.width(LedgerTableSpec.MenuWidth))
             }
         }
@@ -1006,7 +1224,7 @@ private fun TableHeaderCell(
         softWrap = false,
         overflow = TextOverflow.Clip,
         autoSize = TextAutoSize.StepBased(
-            minFontSize = 7.5.sp,
+            minFontSize = 6.sp,
             maxFontSize = LedgerTableSpec.HeaderFontSize,
             stepSize = 0.5.sp
         ),
@@ -1062,12 +1280,14 @@ private fun PersonRepaymentsCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             repayments.forEachIndexed { index, item ->
+                val isBorrowed = item.direction == LoanDirection.BORROWED
                 val loanDateLabel = DateUtils.formatEpochDay(item.loan.lentDateEpochDay, currentYear)
                 val targetLabel = if (item.loan.note.isNotBlank()) {
                     "for $loanDateLabel · ${item.loan.note}"
                 } else {
                     "for $loanDateLabel loan"
                 }
+                val verb = if (isBorrowed) "paid back" else "received"
 
                 Row(
                     modifier = Modifier
@@ -1077,12 +1297,12 @@ private fun PersonRepaymentsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol)} returned",
+                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol)} $verb",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = semantic.settled
+                            color = if (isBorrowed) semantic.borrowed else semantic.settled
                         )
                         Spacer(modifier = Modifier.height(1.dp))
                         Text(
@@ -1148,6 +1368,7 @@ private fun EntryDetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val semantic = LentLogColors.semantic
     val isSettled = entry.status == LoanStatus.SETTLED
+    val isBorrowed = entry.loan.direction == LoanDirection.BORROWED
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1174,11 +1395,20 @@ private fun EntryDetailSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)} loan",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)} ${
+                                if (isBorrowed) "borrowed" else "loan"
+                            }",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = entry.loan.direction.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isBorrowed) semantic.borrowed else semantic.settled
+                        )
+                    }
                     StatusBadge(status = entry.status)
                 }
 
@@ -1193,25 +1423,30 @@ private fun EntryDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         EntryMetaRow(
-                            "Lent",
+                            if (isBorrowed) "Borrowed" else "Lent",
                             MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol)
                         )
                         EntryMetaRow(
                             "Paid",
                             MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol),
-                            valueColor = semantic.settled
+                            valueColor = if (entry.totalReturnedMinor > 0L) {
+                                if (isBorrowed) semantic.borrowed else semantic.settled
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                         EntryMetaRow(
-                            "Balance left",
+                            if (isBorrowed) "You owe" else "Balance left",
                             if (entry.remainingMinor == 0L) {
                                 "NIL"
                             } else {
                                 MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
                             },
-                            valueColor = when (entry.status) {
-                                LoanStatus.SETTLED -> semantic.settled
-                                LoanStatus.OVERDUE -> semantic.overdue
-                                LoanStatus.PENDING -> MaterialTheme.colorScheme.onSurface
+                            valueColor = when {
+                                entry.status == LoanStatus.SETTLED -> semantic.settled
+                                entry.status == LoanStatus.OVERDUE -> semantic.overdue
+                                isBorrowed -> semantic.borrowed
+                                else -> MaterialTheme.colorScheme.onSurface
                             }
                         )
                         entry.loan.dueDateEpochDay?.let { due ->
@@ -1251,7 +1486,11 @@ private fun EntryDetailSheet(
 
                 if (entry.repayments.isEmpty()) {
                     Text(
-                        text = "No returns recorded against this entry yet.",
+                        text = if (isBorrowed) {
+                            "No payments recorded against this entry yet."
+                        } else {
+                            "No returns recorded against this entry yet."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1284,12 +1523,14 @@ private fun EntryDetailSheet(
                                         }
                                     }
                                     Text(
-                                        text = "+${MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol)}",
+                                        text = "${if (isBorrowed) "−" else "+"}${
+                                            MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol)
+                                        }",
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontFeatureSettings = "tnum"
                                         ),
-                                        color = semantic.settled
+                                        color = if (isBorrowed) semantic.borrowed else semantic.settled
                                     )
                                     OverflowActionMenu(
                                         contentDescription = "Repayment actions",
@@ -1335,7 +1576,7 @@ private fun EntryDetailSheet(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                 ) {
-                    Text("Edit loan", maxLines = 1, softWrap = false)
+                    Text("Edit entry", maxLines = 1, softWrap = false)
                 }
 
                 if (!isSettled) {
@@ -1347,7 +1588,7 @@ private fun EntryDetailSheet(
                             .heightIn(min = 48.dp)
                     ) {
                         Text(
-                            text = "Record return",
+                            text = if (isBorrowed) "Record payment" else "Record return",
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false

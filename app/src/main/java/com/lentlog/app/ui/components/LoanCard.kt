@@ -47,16 +47,39 @@ fun PersonSummaryCard(
     val isSettled = person.status == LoanStatus.SETTLED
     val isOverdue = person.status == LoanStatus.OVERDUE
 
-    val primaryAmountText = if (isSettled) {
-        MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol)
-    } else {
-        MoneyUtils.formatCurrency(person.remainingMinor, currencySymbol)
-    }
-
-    val amountColor = when (person.status) {
-        LoanStatus.SETTLED -> semantic.settled
-        LoanStatus.OVERDUE -> MaterialTheme.colorScheme.onSurface
-        LoanStatus.PENDING -> MaterialTheme.colorScheme.onSurface
+    val (primaryAmountText, primarySubtitle, amountColor) = when {
+        isSettled -> Triple(
+            MoneyUtils.formatCurrency(person.totalOriginalMinor, currencySymbol),
+            "settled",
+            semantic.settled
+        )
+        person.hasBothDirections -> when {
+            person.netRemainingMinor > 0L -> Triple(
+                MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol),
+                "owed to you (net)",
+                MaterialTheme.colorScheme.onSurface
+            )
+            person.netRemainingMinor < 0L -> Triple(
+                MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol),
+                "you owe (net)",
+                semantic.borrowed
+            )
+            else -> Triple(
+                MoneyUtils.formatCurrency(0L, currencySymbol),
+                "even (open entries)",
+                MaterialTheme.colorScheme.onSurface
+            )
+        }
+        person.hasBorrowed -> Triple(
+            MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol),
+            "you owe",
+            semantic.borrowed
+        )
+        else -> Triple(
+            MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol),
+            "owed to you",
+            MaterialTheme.colorScheme.onSurface
+        )
     }
 
     val entrySummaryText = buildString {
@@ -76,6 +99,18 @@ fun PersonSummaryCard(
         }
     }
 
+    val breakdownText = when {
+        person.hasBothDirections ->
+            "Lent ${MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol)} · " +
+                "Borrowed ${MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol)}"
+        person.hasBorrowed ->
+            "Borrowed ${MoneyUtils.formatCurrency(person.totalBorrowedMinor, currencySymbol)} · " +
+                "Paid ${MoneyUtils.formatCurrency(person.totalBorrowedPaidMinor, currencySymbol)}"
+        else ->
+            "Lent ${MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol)} · " +
+                "Returned ${MoneyUtils.formatCurrency(person.totalLentReturnedMinor, currencySymbol)}"
+    }
+
     val actions = buildList {
         add(
             OverflowMenuAction(
@@ -86,7 +121,7 @@ fun PersonSummaryCard(
         )
         add(
             OverflowMenuAction(
-                label = "Add loan for ${person.displayName}",
+                label = "Add entry for ${person.displayName}",
                 icon = Icons.Rounded.Add,
                 onClick = onAddLoanForPerson
             )
@@ -94,7 +129,7 @@ fun PersonSummaryCard(
         if (!isSettled) {
             add(
                 OverflowMenuAction(
-                    label = "Record return",
+                    label = if (person.hasBorrowed && !person.hasLent) "Record payment" else "Record return",
                     icon = Icons.Rounded.Payments,
                     onClick = onRecordReturn
                 )
@@ -127,7 +162,41 @@ fun PersonSummaryCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(5.dp))
-                    StatusBadge(status = person.status)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StatusBadge(status = person.status)
+                        if (person.hasBorrowed && !person.hasLent) {
+                            Surface(
+                                color = semantic.borrowedContainer,
+                                contentColor = semantic.onBorrowedContainer,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "Borrowed",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else if (person.hasBothDirections) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "Both",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -143,7 +212,7 @@ fun PersonSummaryCard(
                         maxLines = 1
                     )
                     Text(
-                        text = if (isSettled) "settled" else "left",
+                        text = primarySubtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -175,7 +244,7 @@ fun PersonSummaryCard(
                         .padding(end = 12.dp)
                         .height(5.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = semantic.settled,
+                    color = if (person.hasBorrowed && !person.hasLent) semantic.borrowed else semantic.settled,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     gapSize = 0.dp,
                     drawStopIndicator = {}
@@ -192,8 +261,7 @@ fun PersonSummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Lent ${MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol)} · " +
-                        "Returned ${MoneyUtils.formatCurrency(person.totalReturnedMinor, currencySymbol)}",
+                    text = breakdownText,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFeatureSettings = "tnum"
                     ),

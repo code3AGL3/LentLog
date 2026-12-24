@@ -56,7 +56,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -482,6 +485,12 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Backups from v0.1.0 and v0.1.1 restore directly (all older loans import as I Lent).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
                 }
             }
 
@@ -583,37 +592,101 @@ fun SettingsScreen(
 
     val pending = uiState.pendingImport
     if (pending != null) {
+        var replaceExisting by remember(pending) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = onDismissImport,
             title = { Text("Restore backup") },
             text = {
-                Text(
-                    text = "Found ${pending.loanCount} loan(s) and ${pending.repaymentCount} repayment(s). " +
-                        "Would you like to merge them with your current records or replace everything?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${pending.format.label} backup · schema v${pending.effectiveVersion}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    if (pending.isLegacyBackup) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = LentLogColors.semantic.borrowedContainer
+                        ) {
+                            Text(
+                                text = "Legacy v0.1.0/v0.1.1 backup detected — existing entries will import as 'I Lent'.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LentLogColors.semantic.onBorrowedContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RestoreSummaryRow("People", pending.peopleCount.toString())
+                            RestoreSummaryRow("I Lent loans", pending.lentCount.toString())
+                            RestoreSummaryRow("I Borrowed loans", pending.borrowedCount.toString())
+                            RestoreSummaryRow("Repayments", pending.repaymentCount.toString())
+                        }
+                    }
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = replaceExisting,
+                            onClick = { replaceExisting = true },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            label = { Text("Replace all", maxLines = 1, softWrap = false) }
+                        )
+                        SegmentedButton(
+                            selected = !replaceExisting,
+                            onClick = { replaceExisting = false },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            label = { Text("Merge", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { onConfirmImport(true) },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = LentLogColors.semantic.overdue
-                    )
+                Button(
+                    onClick = { onConfirmImport(replaceExisting) },
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Replace all", fontWeight = FontWeight.SemiBold)
+                    Text("Restore backup", maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = onDismissImport) {
-                        Text("Cancel")
-                    }
-                    TextButton(onClick = { onConfirmImport(false) }) {
-                        Text("Merge", fontWeight = FontWeight.SemiBold)
-                    }
+                TextButton(onClick = onDismissImport) {
+                    Text("Cancel", maxLines = 1, softWrap = false)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun RestoreSummaryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }

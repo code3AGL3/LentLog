@@ -140,6 +140,7 @@ fun LentLogNavGraph(
             HomeScreen(
                 uiState = uiState,
                 onSelectFilter = viewModel::selectFilter,
+                onSelectDirectionFilter = viewModel::selectDirectionFilter,
                 onSearchQueryChange = viewModel::updateSearchQuery,
                 onOpenPersonLedger = { personKey ->
                     navController.navigate(Routes.ledgerRoute(personKey))

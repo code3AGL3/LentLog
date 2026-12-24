@@ -7,7 +7,9 @@ import com.lentlog.app.data.preferences.SettingsStore
 import com.lentlog.app.data.repository.LoanRepository
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
+import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.RepaymentAllocation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ class HomeViewModel(
 
     private val todayFlow = MutableStateFlow(DateUtils.todayEpochDay())
     private val selectedFilter = MutableStateFlow(LoanStatus.PENDING)
+    private val selectedDirectionFilter = MutableStateFlow(PersonDirectionFilter.ALL)
     private val searchQuery = MutableStateFlow("")
 
     private val summariesFlow = todayFlow.flatMapLatest { today ->
@@ -36,19 +39,22 @@ class HomeViewModel(
         summariesFlow,
         settingsStore.settings,
         selectedFilter,
+        selectedDirectionFilter,
         searchQuery
-    ) { summaries, settings, filter, query ->
+    ) { summaries, settings, filter, directionFilter, query ->
         val totals = LoanCalculations.calculateDashboardTotals(summaries)
         val people = LoanCalculations.groupByPerson(summaries)
-        val peopleCounts = LoanCalculations.calculatePeopleFilterCounts(people)
+        val peopleCounts = LoanCalculations.calculatePeopleFilterCounts(people, directionFilter)
         val filteredPeople = LoanCalculations.filterAndSortPeople(
             people = people,
             filter = filter,
-            searchQuery = query
+            searchQuery = query,
+            directionFilter = directionFilter
         )
         val suggestions = LoanCalculations.deduplicateBorrowerSuggestions(summaries)
         HomeUiState(
             selectedFilter = filter,
+            selectedDirectionFilter = directionFilter,
             searchQuery = query,
             currencySymbol = settings.currencySymbol,
             totals = totals,
@@ -72,6 +78,10 @@ class HomeViewModel(
         selectedFilter.value = filter
     }
 
+    fun selectDirectionFilter(filter: PersonDirectionFilter) {
+        selectedDirectionFilter.value = filter
+    }
+
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
     }
@@ -82,7 +92,8 @@ class HomeViewModel(
         amountMinor: Long,
         lentDateEpochDay: Long,
         dueDateEpochDay: Long?,
-        note: String
+        note: String,
+        direction: LoanDirection = LoanDirection.LENT
     ) {
         viewModelScope.launch {
             repository.saveLoan(
@@ -91,7 +102,8 @@ class HomeViewModel(
                 amountMinor = amountMinor,
                 lentDateEpochDay = lentDateEpochDay,
                 dueDateEpochDay = dueDateEpochDay,
-                note = note
+                note = note,
+                direction = direction
             )
         }
     }

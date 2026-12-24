@@ -4,13 +4,38 @@ import com.lentlog.app.data.local.LoanEntity
 import com.lentlog.app.data.local.LoanWithRepayments
 import com.lentlog.app.data.local.RepaymentEntity
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.MoneyUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+enum class BackupFormat(val label: String) {
+    JSON("JSON"),
+    CSV("CSV")
+}
+
 sealed class BackupParseResult {
-    data class Success(val payload: BackupPayload) : BackupParseResult() {
+    data class Success(
+        val payload: BackupPayload,
+        val format: BackupFormat = BackupFormat.JSON,
+        val effectiveVersion: Int = payload.schemaVersion ?: payload.version,
+        val isLegacyBackup: Boolean = effectiveVersion < BackupSerializer.CURRENT_SCHEMA_VERSION
+    ) : BackupParseResult() {
         val loanCount: Int get() = payload.loans.size
+        val lentCount: Int
+            get() = payload.loans.count {
+                LoanDirection.parseBackupDirection(it.direction) == LoanDirection.LENT
+            }
+        val borrowedCount: Int
+            get() = payload.loans.count {
+                LoanDirection.parseBackupDirection(it.direction) == LoanDirection.BORROWED
+            }
+        val peopleCount: Int
+            get() = payload.loans
+                .map { LoanCalculations.normalizePersonKey(it.personName) }
+                .toSet()
+                .size
         val repaymentCount: Int get() = payload.loans.sumOf { it.repayments.size }
     }
 
@@ -18,6 +43,8 @@ sealed class BackupParseResult {
 }
 
 object BackupSerializer {
+    const val CURRENT_SCHEMA_VERSION = 2
+
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
@@ -25,16 +52,18 @@ object BackupSerializer {
     }
 
     private const val CSV_HEADER =
-        "record_type,loan_key,person_name,amount,lent_date,due_date,note,created_at_millis"
+        "record_type,loan_key,person_name,amount,lent_date,due_date,note,created_at_millis,direction"
 
     fun exportToJson(
         items: List<LoanWithRepayments>,
         exportedAtEpochMillis: Long = System.currentTimeMillis()
     ): String {
         val payload = BackupPayload(
-            version = 1,
+            version = CURRENT_SCHEMA_VERSION,
+            schemaVersion = CURRENT_SCHEMA_VERSION,
             exportedAtEpochMillis = exportedAtEpochMillis,
             loans = items.map { item ->
+                val direction = LoanDirection.fromStorage(item.loan.direction)
                 BackupLoan(
                     personName = item.loan.personName,
                     amountMinor = item.loan.amountMinor,
@@ -42,6 +71,7 @@ object BackupSerializer {
                     dueDateEpochDay = item.loan.dueDateEpochDay,
                     note = item.loan.note,
                     createdAtEpochMillis = item.loan.createdAtEpochMillis,
+                    direction = direction.storageValue,
                     repayments = item.repayments
                         .sortedWith(compareBy({ it.dateEpochDay }, { it.createdAtEpochMillis }, { it.id }))
                         .map { repayment ->
@@ -63,6 +93,7 @@ object BackupSerializer {
         sb.appendLine(CSV_HEADER)
         items.forEachIndexed { index, item ->
             val key = "L${index + 1}"
+            val direction = LoanDirection.fromStorage(item.loan.direction)
             sb.appendLine(
                 listOf(
                     "LOAN",
@@ -72,7 +103,8 @@ object BackupSerializer {
                     DateUtils.toIsoString(item.loan.lentDateEpochDay),
                     item.loan.dueDateEpochDay?.let { DateUtils.toIsoString(it) } ?: "",
                     csvEscape(item.loan.note),
-                    item.loan.createdAtEpochMillis.toString()
+                    item.loan.createdAtEpochMillis.toString(),
+                    direction.csvValue
                 ).joinToString(",")
             )
             item.repayments
@@ -87,7 +119,8 @@ object BackupSerializer {
                             DateUtils.toIsoString(repayment.dateEpochDay),
                             "",
                             csvEscape(repayment.note),
-                            repayment.createdAtEpochMillis.toString()
+                            repayment.createdAtEpochMillis.toString(),
+                            direction.csvValue
                         ).joinToString(",")
                     )
                 }
@@ -110,15 +143,33 @@ object BackupSerializer {
     private fun parseJson(content: String): BackupParseResult {
         return try {
             val payload = json.decodeFromString<BackupPayload>(content)
-            val invalidLoan = payload.loans.any { it.personName.isBlank() || it.amountMinor <= 0L }
-            val invalidRepayment = payload.loans.any { loan ->
-                loan.repayments.any { it.amountMinor <= 0L }
+            val normalizedLoans = mutableListOf<BackupLoan>()
+            for ((index, loan) in payload.loans.withIndex()) {
+                if (loan.personName.isBlank() || loan.amountMinor <= 0L) {
+                    return BackupParseResult.Error("Backup contains invalid loan or repayment amounts.")
+                }
+                if (loan.repayments.any { it.amountMinor <= 0L }) {
+                    return BackupParseResult.Error("Backup contains invalid loan or repayment amounts.")
+                }
+                val parsedDirection = LoanDirection.parseBackupDirection(loan.direction)
+                    ?: return BackupParseResult.Error(
+                        "Unknown direction \"${loan.direction}\" on loan #${index + 1}. Expected LENT or BORROWED."
+                    )
+                normalizedLoans.add(loan.copy(direction = parsedDirection.storageValue))
             }
-            if (invalidLoan || invalidRepayment) {
-                BackupParseResult.Error("Backup contains invalid loan or repayment amounts.")
-            } else {
-                BackupParseResult.Success(payload)
-            }
+
+            val effectiveVersion = payload.schemaVersion ?: payload.version
+            val isLegacy = effectiveVersion < CURRENT_SCHEMA_VERSION
+            BackupParseResult.Success(
+                payload = payload.copy(
+                    version = effectiveVersion,
+                    schemaVersion = payload.schemaVersion,
+                    loans = normalizedLoans
+                ),
+                format = BackupFormat.JSON,
+                effectiveVersion = effectiveVersion,
+                isLegacyBackup = isLegacy
+            )
         } catch (e: Exception) {
             BackupParseResult.Error("Could not read JSON backup: ${e.message ?: "invalid format"}")
         }
@@ -133,6 +184,8 @@ object BackupSerializer {
         if (header.size < 5 || header[0] != "record_type" || header[1] != "loan_key") {
             return BackupParseResult.Error("Unrecognized CSV format. Please select a LentLog CSV export.")
         }
+        val directionColumnIndex = header.indexOf("direction")
+        val hasDirectionColumn = directionColumnIndex >= 0
 
         val loansByKey = LinkedHashMap<String, BackupLoan>()
         val repaymentsByKey = LinkedHashMap<String, MutableList<BackupRepayment>>()
@@ -148,6 +201,7 @@ object BackupSerializer {
             val dueDateStr = cols.getOrNull(5)?.trim().orEmpty()
             val note = cols.getOrNull(6)?.trim().orEmpty()
             val createdAt = cols.getOrNull(7)?.trim()?.toLongOrNull() ?: System.currentTimeMillis()
+            val rawDirection = if (hasDirectionColumn) cols.getOrNull(directionColumnIndex) else null
 
             val amountMinor = MoneyUtils.parseToMinorUnits(amountStr)
                 ?: return BackupParseResult.Error("Invalid amount \"$amountStr\" on row ${rowIndex + 1}.")
@@ -163,13 +217,18 @@ object BackupSerializer {
                         DateUtils.parseIsoToEpochDay(dueDateStr)
                             ?: return BackupParseResult.Error("Invalid due date \"$dueDateStr\" on row ${rowIndex + 1}.")
                     } else null
+                    val direction = LoanDirection.parseBackupDirection(rawDirection)
+                        ?: return BackupParseResult.Error(
+                            "Invalid direction \"$rawDirection\" on row ${rowIndex + 1}. Expected Lent or Borrowed."
+                        )
                     loansByKey[key] = BackupLoan(
                         personName = personName,
                         amountMinor = amountMinor,
                         lentDateEpochDay = dateEpochDay,
                         dueDateEpochDay = dueEpochDay,
                         note = note,
-                        createdAtEpochMillis = createdAt
+                        createdAtEpochMillis = createdAt,
+                        direction = direction.storageValue
                     )
                 }
                 "REPAYMENT" -> {
@@ -191,18 +250,25 @@ object BackupSerializer {
         val combinedLoans = loansByKey.map { (key, loan) ->
             loan.copy(repayments = repaymentsByKey[key].orEmpty())
         }
+        val effectiveVersion = if (hasDirectionColumn) CURRENT_SCHEMA_VERSION else 1
         return BackupParseResult.Success(
-            BackupPayload(
-                version = 1,
+            payload = BackupPayload(
+                version = effectiveVersion,
+                schemaVersion = effectiveVersion,
                 exportedAtEpochMillis = System.currentTimeMillis(),
                 loans = combinedLoans
-            )
+            ),
+            format = BackupFormat.CSV,
+            effectiveVersion = effectiveVersion,
+            isLegacyBackup = !hasDirectionColumn
         )
     }
 
     fun toEntities(payload: BackupPayload): List<Pair<LoanEntity, List<RepaymentEntity>>> {
         val now = System.currentTimeMillis()
         return payload.loans.map { loan ->
+            val normalizedDirection = LoanDirection.parseBackupDirection(loan.direction)
+                ?: error("Invalid loan direction: ${loan.direction}")
             val entity = LoanEntity(
                 id = 0L,
                 personName = loan.personName.trim(),
@@ -210,7 +276,8 @@ object BackupSerializer {
                 lentDateEpochDay = loan.lentDateEpochDay,
                 dueDateEpochDay = loan.dueDateEpochDay,
                 note = loan.note.trim(),
-                createdAtEpochMillis = if (loan.createdAtEpochMillis > 0L) loan.createdAtEpochMillis else now
+                createdAtEpochMillis = if (loan.createdAtEpochMillis > 0L) loan.createdAtEpochMillis else now,
+                direction = normalizedDirection.storageValue
             )
             val repaymentEntities = loan.repayments.map { repayment ->
                 RepaymentEntity(
