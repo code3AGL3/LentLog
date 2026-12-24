@@ -97,12 +97,12 @@ import java.time.LocalDate
 private object LedgerTableSpec {
     val CardHorizontalPadding = 8.dp
     val ColumnGap = 4.dp
-    const val DateWeight = 0.78f
+    const val DateWeight = 0.95f
     const val LentWeight = 0.84f
     const val PaidWeight = 0.84f
     const val BalWeight = 0.84f
     const val StatusWeight = 1.12f
-    const val RemarkWeight = 1.48f
+    const val RemarkWeight = 1.31f
     val MenuWidth = 22.dp
 
     val HeaderFontSize = 9.5.sp
@@ -647,7 +647,11 @@ private fun PersonLedgerSummaryCard(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = semantic.settled
+                        color = if (person.totalReturnedMinor > 0L) {
+                            semantic.settled
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -781,12 +785,18 @@ private fun PersonLedgerTable(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 8.5.sp,
                                     lineHeight = 10.sp,
+                                    letterSpacing = (-0.1).sp,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = if (isOverdue) semantic.overdue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Clip,
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 6.5.sp,
+                                    maxFontSize = 8.5.sp,
+                                    stepSize = 0.5.sp
+                                )
                             )
                         }
                     }
@@ -937,7 +947,11 @@ private fun PersonLedgerTable(
                 )
                 TableCellText(
                     text = MoneyUtils.formatAmount(person.totalReturnedMinor, currencySymbol),
-                    color = semantic.settled,
+                    color = if (person.totalReturnedMinor > 0L) {
+                        semantic.settled
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(LedgerTableSpec.PaidWeight)

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.data.preferences.UserSettings
@@ -58,6 +59,10 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
             }
 
             LentLogTheme(
@@ -75,8 +80,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        pendingDarkIcon?.let { isDark ->
-            LauncherIconManager.applyLauncherIcon(this, isDark)
+        if (!isChangingConfigurations) {
+            pendingDarkIcon?.let { isDark ->
+                LauncherIconManager.applyLauncherIcon(this, isDark)
+            }
         }
     }
 }

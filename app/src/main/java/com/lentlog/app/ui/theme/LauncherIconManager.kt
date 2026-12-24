@@ -14,22 +14,33 @@ import com.lentlog.app.data.preferences.ThemeMode
 object LauncherIconManager {
     private const val LAUNCHER_LIGHT_SUFFIX = ".LauncherLight"
     private const val LAUNCHER_DARK_SUFFIX = ".LauncherDark"
+    private const val PREFS_NAME = "lentlog_theme_sync"
+    private const val KEY_LAST_NIGHT_MODE = "last_night_mode"
 
     /**
      * Syncs the application night mode so the Android 12+ splash screen matches the in-app theme.
-     * On API 30 and below, [UiModeManager.setApplicationNightMode] is unavailable and this app
-     * intentionally omits AppCompat; Compose still applies the chosen theme inside [LentLogTheme].
+     * Calls [UiModeManager.setApplicationNightMode] only when the desired mode differs from the
+     * last applied value to avoid unnecessary system binder calls and configuration churn.
+     * On API 30 and below, this app intentionally omits AppCompat; Compose still applies the
+     * chosen theme inside [LentLogTheme].
      */
     fun syncNightMode(context: Context, themeMode: ThemeMode) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        runCatching {
+        val nightMode = when (themeMode) {
+            ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+        }
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val lastApplied = prefs.getInt(KEY_LAST_NIGHT_MODE, UiModeManager.MODE_NIGHT_AUTO)
+            if (lastApplied == nightMode) return
+
             val uiModeManager = context.getSystemService(UiModeManager::class.java) ?: return
-            val nightMode = when (themeMode) {
-                ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
-                ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-                ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
-            }
             uiModeManager.setApplicationNightMode(nightMode)
+            prefs.edit().putInt(KEY_LAST_NIGHT_MODE, nightMode).apply()
+        } catch (_: Exception) {
+            // Safely ignore OEM/platform restrictions when syncing splash screen night mode.
         }
     }
 
