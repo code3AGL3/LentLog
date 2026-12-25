@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.domain.LoanCalculations
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanRecord
 import com.lentlog.app.domain.PersonSummary
 import com.lentlog.app.domain.RepaymentRecord
@@ -92,20 +93,93 @@ private fun sampleMariThreeEntries(): PersonSummary {
     return LoanCalculations.groupByPerson(listOf(dec19, dec21, dec23)).first()
 }
 
+/**
+ * Stress-test mixed person with 7-digit Indian amounts, full due date including year,
+ * long wrapping remark, overdue entry, settled entry, and 0-paid borrowed entry.
+ */
+private fun sampleMixedLedgerPerson(): PersonSummary {
+    val settledEntry = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 11L,
+            personName = "Mari",
+            amountMinor = 50_000_00L,
+            lentDateEpochDay = LocalDate.of(2026, 11, 12).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2026, 11, 30).toEpochDay(),
+            note = "Diwali travel tickets settled in full",
+            direction = LoanDirection.LENT,
+            createdAtEpochMillis = 1_000L
+        ),
+        repayments = listOf(
+            RepaymentRecord(
+                id = 201L,
+                loanId = 11L,
+                amountMinor = 50_000_00L,
+                dateEpochDay = LocalDate.of(2026, 11, 28).toEpochDay(),
+                note = "Bank transfer",
+                createdAtEpochMillis = 2_000L
+            )
+        ),
+        todayEpochDay = previewToday
+    )
+
+    val largeLentOverdue = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 12L,
+            personName = "Mari",
+            amountMinor = 15_50_000_00L, // ₹15,50,000
+            lentDateEpochDay = LocalDate.of(2026, 12, 5).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2026, 12, 19).toEpochDay(), // 4d late
+            note = "Plot booking token advance and registration expenses shared between both families",
+            direction = LoanDirection.LENT,
+            createdAtEpochMillis = 3_000L
+        ),
+        repayments = listOf(
+            RepaymentRecord(
+                id = 202L,
+                loanId = 12L,
+                amountMinor = 27_500_00L, // ₹27,500 paid
+                dateEpochDay = LocalDate.of(2026, 12, 15).toEpochDay(),
+                note = "First NEFT instalment",
+                createdAtEpochMillis = 4_000L
+            )
+        ),
+        todayEpochDay = previewToday
+    )
+
+    val borrowedPendingNextYear = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 13L,
+            personName = "Mari",
+            amountMinor = 25_000_00L, // ₹25,000
+            lentDateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2027, 1, 30).toEpochDay(), // Due 30 Jan 2027
+            note = "Emergency car service and tyre replacement bill",
+            direction = LoanDirection.BORROWED,
+            createdAtEpochMillis = 5_000L
+        ),
+        repayments = emptyList(), // ₹0 paid
+        todayEpochDay = previewToday
+    )
+
+    return LoanCalculations.groupByPerson(
+        listOf(settledEntry, largeLentOverdue, borrowedPendingNextYear)
+    ).first()
+}
+
 private fun sampleMariUnpaidEntries() = sampleMariThreeEntries().unpaidEntriesOldestFirst
 
 @Preview(
-    name = "Person Ledger 360dp - Light",
+    name = "Person Ledger Mixed 360dp - Light",
     showBackground = true,
     widthDp = 360,
     uiMode = Configuration.UI_MODE_NIGHT_NO
 )
 @Composable
-private fun PersonLedger360LightPreview() {
+private fun PersonLedgerMixed360LightPreview() {
     LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
         PersonLedgerScreen(
             uiState = PersonLedgerUiState(
-                person = sampleMariThreeEntries(),
+                person = sampleMixedLedgerPerson(),
                 currencySymbol = "₹",
                 borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
                 todayEpochDay = previewToday,
@@ -122,13 +196,68 @@ private fun PersonLedger360LightPreview() {
 }
 
 @Preview(
-    name = "Person Ledger 412dp - Light",
+    name = "Person Ledger Mixed 360dp - Dark",
     showBackground = true,
-    widthDp = 412,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun PersonLedgerMixed360DarkPreview() {
+    LentLogTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleMixedLedgerPerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger Mixed 360dp - Font 1.3x",
+    showBackground = true,
+    widthDp = 360,
+    fontScale = 1.3f,
     uiMode = Configuration.UI_MODE_NIGHT_NO
 )
 @Composable
-private fun PersonLedger412LightPreview() {
+private fun PersonLedgerMixed360LargeFontPreview() {
+    LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleMixedLedgerPerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger 360dp - Light",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_NO
+)
+@Composable
+private fun PersonLedger360LightPreview() {
     LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
         PersonLedgerScreen(
             uiState = PersonLedgerUiState(

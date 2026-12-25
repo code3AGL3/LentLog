@@ -761,4 +761,98 @@ object LoanCalculations {
             .fold(0L) { acc, item -> acc + item.amountMinor.coerceAtLeast(0L) }
         return (loanAmountMinor - otherReturned).coerceAtLeast(0L)
     }
+
+    /**
+     * Single-sourced summary footer math for the person ledger screen.
+     * When viewing `ALL` for a mixed person with both `LENT` and `BORROWED` entries,
+     * keeps both directions separated and exposes net balance instead of a misleading gross sum.
+     */
+    fun calculateLedgerFooterSummary(
+        entries: List<LoanSummary>,
+        directionFilter: PersonDirectionFilter
+    ): LedgerFooterSummary {
+        var lentTotal = 0L
+        var lentReceived = 0L
+        var borrowedTotal = 0L
+        var borrowedPaidBack = 0L
+        var hasLent = false
+        var hasBorrowed = false
+        var hasOverdue = false
+
+        for (item in entries) {
+            if (item.status == LoanStatus.OVERDUE) hasOverdue = true
+            if (item.loan.direction == LoanDirection.BORROWED) {
+                hasBorrowed = true
+                borrowedTotal += item.loan.amountMinor.coerceAtLeast(0L)
+                borrowedPaidBack += item.totalReturnedMinor.coerceAtLeast(0L)
+            } else {
+                hasLent = true
+                lentTotal += item.loan.amountMinor.coerceAtLeast(0L)
+                lentReceived += item.totalReturnedMinor.coerceAtLeast(0L)
+            }
+        }
+
+        val lentRemaining = (lentTotal - lentReceived).coerceAtLeast(0L)
+        val borrowedRemaining = (borrowedTotal - borrowedPaidBack).coerceAtLeast(0L)
+
+        if (directionFilter == PersonDirectionFilter.ALL && hasLent && hasBorrowed) {
+            val status = when {
+                lentRemaining <= 0L && borrowedRemaining <= 0L -> LoanStatus.SETTLED
+                hasOverdue -> LoanStatus.OVERDUE
+                else -> LoanStatus.PENDING
+            }
+            return LedgerFooterSummary.Mixed(
+                lentTotalMinor = lentTotal,
+                lentReceivedMinor = lentReceived,
+                lentRemainingMinor = lentRemaining,
+                borrowedTotalMinor = borrowedTotal,
+                borrowedPaidBackMinor = borrowedPaidBack,
+                borrowedRemainingMinor = borrowedRemaining,
+                netRemainingMinor = lentRemaining - borrowedRemaining,
+                status = status
+            )
+        }
+
+        val effectiveDirection = when (directionFilter) {
+            PersonDirectionFilter.LENT -> LoanDirection.LENT
+            PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+            PersonDirectionFilter.ALL -> if (hasBorrowed && !hasLent) LoanDirection.BORROWED else LoanDirection.LENT
+        }
+        val total = if (effectiveDirection == LoanDirection.BORROWED) borrowedTotal else lentTotal
+        val paid = if (effectiveDirection == LoanDirection.BORROWED) borrowedPaidBack else lentReceived
+        val remaining = if (effectiveDirection == LoanDirection.BORROWED) borrowedRemaining else lentRemaining
+        val status = when {
+            remaining <= 0L -> LoanStatus.SETTLED
+            hasOverdue -> LoanStatus.OVERDUE
+            else -> LoanStatus.PENDING
+        }
+        return LedgerFooterSummary.SingleDirection(
+            direction = effectiveDirection,
+            totalMinor = total,
+            paidMinor = paid,
+            remainingMinor = remaining,
+            status = status
+        )
+    }
+}
+
+sealed class LedgerFooterSummary {
+    data class Mixed(
+        val lentTotalMinor: Long,
+        val lentReceivedMinor: Long,
+        val lentRemainingMinor: Long,
+        val borrowedTotalMinor: Long,
+        val borrowedPaidBackMinor: Long,
+        val borrowedRemainingMinor: Long,
+        val netRemainingMinor: Long,
+        val status: LoanStatus
+    ) : LedgerFooterSummary()
+
+    data class SingleDirection(
+        val direction: LoanDirection,
+        val totalMinor: Long,
+        val paidMinor: Long,
+        val remainingMinor: Long,
+        val status: LoanStatus
+    ) : LedgerFooterSummary()
 }

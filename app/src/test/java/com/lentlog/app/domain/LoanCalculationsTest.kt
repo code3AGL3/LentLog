@@ -607,4 +607,118 @@ class LoanCalculationsTest {
         assertTrue(sam.hasAnyUnpaid)
         assertEquals(LoanStatus.PENDING, sam.status)
     }
+
+    @Test
+    fun calculateLedgerFooterSummarySeparatesMixedDirectionsAndNeverSumsGross() {
+        val lentEntry = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 1L,
+                personName = "Mari",
+                amountMinor = 15_50_000_00L, // ₹15,50,000
+                lentDateEpochDay = dec22,
+                dueDateEpochDay = dec22 // overdue
+            ).copy(direction = LoanDirection.LENT),
+            listOf(repayment(id = 10L, loanId = 1L, amountMinor = 27_500_00L)), // ₹27,500 received
+            today
+        )
+        val borrowedEntry = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 2L,
+                personName = "Mari",
+                amountMinor = 25_000_00L, // ₹25,000
+                lentDateEpochDay = dec23,
+                dueDateEpochDay = today + 10
+            ).copy(direction = LoanDirection.BORROWED),
+            emptyList(), // ₹0 paid back
+            today
+        )
+
+        val allSummary = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(lentEntry, borrowedEntry),
+            directionFilter = PersonDirectionFilter.ALL
+        )
+        assertTrue(allSummary is LedgerFooterSummary.Mixed)
+        val mixed = allSummary as LedgerFooterSummary.Mixed
+        assertEquals(15_50_000_00L, mixed.lentTotalMinor)
+        assertEquals(27_500_00L, mixed.lentReceivedMinor)
+        assertEquals(15_22_500_00L, mixed.lentRemainingMinor)
+        assertEquals(25_000_00L, mixed.borrowedTotalMinor)
+        assertEquals(0L, mixed.borrowedPaidBackMinor)
+        assertEquals(25_000_00L, mixed.borrowedRemainingMinor)
+        assertEquals(14_97_500_00L, mixed.netRemainingMinor)
+        assertEquals(LoanStatus.OVERDUE, mixed.status)
+
+        val lentOnlySummary = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(lentEntry),
+            directionFilter = PersonDirectionFilter.LENT
+        )
+        assertTrue(lentOnlySummary is LedgerFooterSummary.SingleDirection)
+        val lentSingle = lentOnlySummary as LedgerFooterSummary.SingleDirection
+        assertEquals(LoanDirection.LENT, lentSingle.direction)
+        assertEquals(15_50_000_00L, lentSingle.totalMinor)
+        assertEquals(27_500_00L, lentSingle.paidMinor)
+        assertEquals(15_22_500_00L, lentSingle.remainingMinor)
+        assertEquals(LoanStatus.OVERDUE, lentSingle.status)
+
+        val borrowedOnlySummary = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(borrowedEntry),
+            directionFilter = PersonDirectionFilter.BORROWED
+        )
+        assertTrue(borrowedOnlySummary is LedgerFooterSummary.SingleDirection)
+        val borrowedSingle = borrowedOnlySummary as LedgerFooterSummary.SingleDirection
+        assertEquals(LoanDirection.BORROWED, borrowedSingle.direction)
+        assertEquals(25_000_00L, borrowedSingle.totalMinor)
+        assertEquals(0L, borrowedSingle.paidMinor)
+        assertEquals(25_000_00L, borrowedSingle.remainingMinor)
+        assertEquals(LoanStatus.PENDING, borrowedSingle.status)
+    }
+
+    @Test
+    fun calculateLedgerFooterSummaryHandlesSettledAndEvenMixedBalances() {
+        val settledLent = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Asha", amountMinor = 50000L, lentDateEpochDay = dec22)
+                .copy(direction = LoanDirection.LENT),
+            listOf(repayment(id = 10L, loanId = 1L, amountMinor = 50000L)),
+            today
+        )
+        val singleSettled = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(settledLent),
+            directionFilter = PersonDirectionFilter.ALL
+        ) as LedgerFooterSummary.SingleDirection
+        assertEquals(LoanDirection.LENT, singleSettled.direction)
+        assertEquals(0L, singleSettled.remainingMinor)
+        assertEquals(LoanStatus.SETTLED, singleSettled.status)
+
+        val evenLent = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Sam", amountMinor = 100000L, lentDateEpochDay = dec22, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.LENT),
+            emptyList(),
+            today
+        )
+        val evenBorrowed = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Sam", amountMinor = 100000L, lentDateEpochDay = dec23, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.BORROWED),
+            emptyList(),
+            today
+        )
+        val mixedEven = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(evenLent, evenBorrowed),
+            directionFilter = PersonDirectionFilter.ALL
+        ) as LedgerFooterSummary.Mixed
+        assertEquals(0L, mixedEven.netRemainingMinor)
+        assertEquals(LoanStatus.PENDING, mixedEven.status)
+
+        val settledBorrowed = LoanCalculations.calculateLoanSummary(
+            loan(id = 4L, personName = "Sam", amountMinor = 100000L, lentDateEpochDay = dec23, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.BORROWED),
+            listOf(repayment(id = 11L, loanId = 4L, amountMinor = 100000L)),
+            today
+        )
+        val mixedSettled = LoanCalculations.calculateLedgerFooterSummary(
+            entries = listOf(settledLent, settledBorrowed),
+            directionFilter = PersonDirectionFilter.ALL
+        ) as LedgerFooterSummary.Mixed
+        assertEquals(0L, mixedSettled.netRemainingMinor)
+        assertEquals(LoanStatus.SETTLED, mixedSettled.status)
+    }
 }

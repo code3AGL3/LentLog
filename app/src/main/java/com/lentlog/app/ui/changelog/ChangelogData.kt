@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.2",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Replaced the crowded person ledger table with readable stacked entry cards so large amounts, full due dates, and long remarks never clip."
+            ),
+            fixes = listOf(
+                "Fixed the mixed All-tab summary footer to show separate Lent and Borrowed totals plus the net balance instead of summing both directions together."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.7-test.1",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
