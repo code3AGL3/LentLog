@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.6",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Explicit persistent debug signing in CI with automated SHA-256 certificate verification."
+            ),
+            fixes = listOf(
+                "Fixed CI debug builds falling back to ephemeral signing keys instead of the restored persistent debug keystore."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.5",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

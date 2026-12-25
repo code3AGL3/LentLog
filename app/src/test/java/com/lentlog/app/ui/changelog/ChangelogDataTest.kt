@@ -12,8 +12,9 @@ class ChangelogDataTest {
         assertTrue(ChangelogData.entries.isNotEmpty())
         val names = ChangelogData.entries.map { it.versionName }
         assertEquals(names.size, names.toSet().size)
-        assertEquals("0.1.4-test.5", ChangelogData.latest.versionName)
+        assertEquals("0.1.4-test.6", ChangelogData.latest.versionName)
         assertTrue(ChangelogData.entries.all { it.releaseDate.isNotBlank() && it.newFeatures.isNotEmpty() })
+        assertTrue(names.contains("0.1.4-test.5"))
         assertTrue(names.contains("0.1.4-test.4"))
         assertTrue(names.contains("0.1.4-test.3"))
         assertTrue(names.contains("0.1.4-test.2"))
@@ -31,8 +32,8 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = false,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
                 lastSeenVersionCode = 0,
                 lastSeenVersionName = null,
                 lastSeenChangelogVersion = null
@@ -43,44 +44,44 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
-                lastSeenVersionCode = 6,
-                lastSeenVersionName = "0.1.4-test.5",
-                lastSeenChangelogVersion = "0.1.4-test.5"
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
+                lastSeenVersionCode = 7,
+                lastSeenVersionName = "0.1.4-test.6",
+                lastSeenChangelogVersion = "0.1.4-test.6"
             )
         )
 
-        // Upgrading from 0.1.4-test.1 (no lastSeenChangelogVersion yet) to 0.1.4-test.5 -> show once
+        // Upgrading from 0.1.4-test.1 (no lastSeenChangelogVersion yet) to 0.1.4-test.6 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
                 lastSeenVersionCode = 2,
                 lastSeenVersionName = "0.1.4-test.1",
                 lastSeenChangelogVersion = null
             )
         )
 
-        // Upgrading from 0.1.4-test.4 to 0.1.4-test.5 via lastSeenChangelogVersion -> show once
+        // Upgrading from 0.1.4-test.5 to 0.1.4-test.6 via lastSeenChangelogVersion -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
-                lastSeenVersionCode = 5,
-                lastSeenVersionName = "0.1.4-test.4",
-                lastSeenChangelogVersion = "0.1.4-test.4"
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
+                lastSeenVersionCode = 6,
+                lastSeenVersionName = "0.1.4-test.5",
+                lastSeenChangelogVersion = "0.1.4-test.5"
             )
         )
 
-        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.5 -> show once
+        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.4-test.6 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
                 lastSeenVersionCode = 2,
                 lastSeenVersionName = "0.1.1",
                 lastSeenChangelogVersion = null
@@ -91,11 +92,11 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 6,
-                currentVersionName = "0.1.4-test.5",
-                lastSeenVersionCode = 5,
-                lastSeenVersionName = "0.1.4-test.4",
-                lastSeenChangelogVersion = "0.1.4-test.5"
+                currentVersionCode = 7,
+                currentVersionName = "0.1.4-test.6",
+                lastSeenVersionCode = 6,
+                lastSeenVersionName = "0.1.4-test.5",
+                lastSeenChangelogVersion = "0.1.4-test.6"
             )
         )
     }

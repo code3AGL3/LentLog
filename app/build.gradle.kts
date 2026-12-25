@@ -8,6 +8,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val debugKeystorePath = providers.environmentVariable("DEBUG_KEYSTORE_PATH").orNull
+val hasExplicitDebugSigning =
+    !debugKeystorePath.isNullOrBlank() && file(debugKeystorePath).isFile
+
 val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
 val releaseKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("KEY_ALIAS")
@@ -26,13 +30,21 @@ android {
         applicationId = "com.lentlog.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.4-test.5"
+        versionCode = 7
+        versionName = "0.1.4-test.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
+        if (hasExplicitDebugSigning) {
+            getByName("debug") {
+                storeFile = file(debugKeystorePath!!)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(releaseKeystorePath!!)
