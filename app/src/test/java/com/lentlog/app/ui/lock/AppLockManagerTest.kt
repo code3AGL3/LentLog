@@ -133,6 +133,12 @@ class AppLockManagerTest {
     }
 
     @Test
+    fun shouldAllowRecentsScreenshotMirrorsHideInRecentsToggle() {
+        assertFalse(AppLockManager.shouldAllowRecentsScreenshot(blurInRecentsEnabled = true))
+        assertTrue(AppLockManager.shouldAllowRecentsScreenshot(blurInRecentsEnabled = false))
+    }
+
+    @Test
     fun shouldClearWindowObscuredOnlyWhenFocusedResumedAndNotExiting() {
         assertTrue(AppLockManager.shouldClearWindowObscured(hasWindowFocus = true, isResumed = true, isExitingToBackground = false))
         assertFalse(AppLockManager.shouldClearWindowObscured(hasWindowFocus = false, isResumed = true, isExitingToBackground = false))

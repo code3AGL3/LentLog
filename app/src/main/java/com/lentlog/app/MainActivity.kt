@@ -52,6 +52,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private var latestSettings: UserSettings? = null
+    // Mirrored from collected DataStore settings (defaults true until first emission so cold starts
+    // stay privacy-safe) so lifecycle callbacks never read a stale value.
+    private var currentBlurInRecents: Boolean = true
     private var isLocked by mutableStateOf(false)
     private var lockErrorMessage by mutableStateOf<String?>(null)
     private var hasEvaluatedColdStartLock = false
@@ -74,13 +77,15 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Default privacy-safe on API 33+ until DataStore emits the saved preference.
+        applyRecentsScreenshotPolicy(currentBlurInRecents)
 
         val pkgInfo = runCatching {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.3"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.4"
 
         val container = (application as LentLogApp).container
 
@@ -103,6 +108,7 @@ class MainActivity : FragmentActivity() {
                 return@setContent
             }
             latestSettings = settings
+            currentBlurInRecents = settings.blurInRecents
 
             // Evaluate cold-start lock once DataStore emits.
             if (!hasEvaluatedColdStartLock) {
@@ -117,6 +123,14 @@ class MainActivity : FragmentActivity() {
             if (!settings.appLockEnabled && isLocked) {
                 isLocked = false
                 lockErrorMessage = null
+            }
+
+            // Apply API 33+ Recents thumbnail hiding immediately whenever the toggle changes,
+            // strictly tied to blurInRecents (independent of App Lock).
+            LaunchedEffect(settings.blurInRecents) {
+                currentBlurInRecents = settings.blurInRecents
+                applyRecentsScreenshotPolicy(settings.blurInRecents)
+                updateRecentsPrivacy()
             }
 
             // Cover cold start where DataStore emits slightly after onResume().
@@ -253,7 +267,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (latestSettings?.blurInRecents == true && !AppLockManager.isSuppressPending()) {
+        if (currentBlurInRecents && !AppLockManager.isSuppressPending()) {
             isWindowObscured = true
             updateRecentsPrivacy()
         }
@@ -261,7 +275,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (latestSettings?.blurInRecents == true && !AppLockManager.isSuppressPending()) {
+        if (currentBlurInRecents && !AppLockManager.isSuppressPending()) {
             isWindowObscured = true
             updateRecentsPrivacy()
         }
@@ -271,9 +285,9 @@ class MainActivity : FragmentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Intentionally do NOT engage Recents blur on hasFocus == false: floating screenshot and
         // scroll-capture toolbars steal window focus without leaving the app and would blur
-        // stitched long screenshots. Blur is instead triggered on onUserLeaveHint(), onPause(),
-        // onStop(), and moveTaskToBackWithBlur(). Note: some launchers may snapshot quickly on
-        // swipe-to-Recents before onPause() completes.
+        // stitched long screenshots. On API 33+, Recents privacy is enforced reliably via
+        // setRecentsScreenshotEnabled(!blurInRecents) (no FLAG_SECURE), while API 31-32 and
+        // API < 31 keep lifecycle-triggered blur/overlay on onUserLeaveHint/onPause/onStop.
         if (hasFocus) {
             cancelPendingExitCallback()
             if (AppLockManager.shouldClearWindowObscured(
@@ -312,6 +326,7 @@ class MainActivity : FragmentActivity() {
         cancelPendingExitCallback()
         AppLockManager.clearSuppress()
         isWindowObscured = false
+        applyRecentsScreenshotPolicy(currentBlurInRecents)
         if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
             scheduleAutoUnlockPrompt()
         }
@@ -324,7 +339,7 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             lastStopWasSuppressed = suppressLock
             backgroundedAtElapsedMillis = if (suppressLock) null else SystemClock.elapsedRealtime()
-            if (latestSettings?.blurInRecents == true && !suppressLock) {
+            if (currentBlurInRecents && !suppressLock) {
                 isWindowObscured = true
                 updateRecentsPrivacy()
             }
@@ -348,8 +363,8 @@ class MainActivity : FragmentActivity() {
     private fun moveTaskToBackWithBlur() {
         if (isFinishing || isDestroyed || isExitingToBackground) return
 
-        // When App Lock or Blur in Recents is off, exit to Home immediately without adding a frame delay.
-        if (latestSettings?.appLockEnabled != true || latestSettings?.blurInRecents != true) {
+        // When App Lock or Hide in Recents is off, exit to Home immediately without adding a frame delay.
+        if (latestSettings?.appLockEnabled != true || !currentBlurInRecents) {
             moveTaskToBack(true)
             return
         }
@@ -408,10 +423,20 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyRecentsScreenshotPolicy(blurInRecentsEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                setRecentsScreenshotEnabled(
+                    AppLockManager.shouldAllowRecentsScreenshot(blurInRecentsEnabled)
+                )
+            }
+        }
+    }
+
     private fun updateRecentsPrivacy() {
         if (isDestroyed) return
         val appLockEnabled = latestSettings?.appLockEnabled == true
-        val blurInRecentsEnabled = latestSettings?.blurInRecents ?: true
+        val blurInRecentsEnabled = currentBlurInRecents
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val shouldBlur = AppLockManager.shouldBlurUnlockedContent(

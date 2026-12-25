@@ -504,12 +504,12 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Blur in Recents",
+                                text = "Hide in Recents",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Hide balances in Recent Apps (turn off temporarily for long screenshots)",
+                                text = "Hide balances in Recent Apps (keeps normal & long screenshots allowed)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

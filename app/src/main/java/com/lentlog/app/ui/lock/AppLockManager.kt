@@ -119,6 +119,15 @@ object AppLockManager {
     }
 
     /**
+     * Pure JVM helper for API 33+ `Activity.setRecentsScreenshotEnabled(...)`.
+     * Tied strictly to [blurInRecentsEnabled] (independent of App Lock) so turning
+     * Hide in Recents off allows sharp Recents previews even while App Lock is enabled,
+     * and turning it on hides Recents previews even while App Lock is disabled.
+     */
+    fun shouldAllowRecentsScreenshot(blurInRecentsEnabled: Boolean): Boolean =
+        !blurInRecentsEnabled
+
+    /**
      * Pure JVM helper deciding whether `isWindowObscured` may be cleared.
      * Clears only when the window has focus while resumed and no Back-exit transition is active.
      */

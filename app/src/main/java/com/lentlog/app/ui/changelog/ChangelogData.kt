@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.4",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Renamed the Settings → Security switch to \"Hide in Recents\" and wired it to Android 13+ setRecentsScreenshotEnabled so balances stay hidden in Recent Apps without blocking or blurring normal and long screenshots."
+            ),
+            fixes = listOf(
+                "Fixed the Recents privacy toggle not taking effect immediately (and failing when App Lock was off) by mirroring the setting live and applying it right away on launch, resume, and toggle changes."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.7-test.3",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
