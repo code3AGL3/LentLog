@@ -130,3 +130,26 @@ private fun HomeScreenDarkPreview() {
         )
     }
 }
+
+@Preview(
+    name = "Home Grouped 360dp - AMOLED",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun HomeScreenAmoledPreview() {
+    LentLogTheme(themeMode = ThemeMode.AMOLED, dynamicColor = false) {
+        HomeScreen(
+            uiState = sampleHomeUiState(LoanStatus.PENDING),
+            onSelectFilter = {},
+            onSelectDirectionFilter = {},
+            onSearchQueryChange = {},
+            onOpenPersonLedger = {},
+            onOpenSettings = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onRecordRepayment = { _, _, _, _ -> },
+            onRecordSplitRepayments = { _, _, _ -> }
+        )
+    }
+}

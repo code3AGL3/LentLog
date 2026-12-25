@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lentlog.app.data.backup.BackupParseResult
 import com.lentlog.app.data.backup.BackupSerializer
+import com.lentlog.app.data.preferences.AccentColor
 import com.lentlog.app.data.preferences.SettingsStore
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.data.repository.LoanRepository
@@ -73,6 +74,18 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             settingsStore.setThemeMode(mode)
+        }
+    }
+
+    fun setAccentColor(accent: AccentColor) {
+        viewModelScope.launch {
+            settingsStore.setAccentColor(accent)
+        }
+    }
+
+    fun selectAccentColorAndDisableDynamic(accent: AccentColor) {
+        viewModelScope.launch {
+            settingsStore.selectAccentColorAndDisableDynamic(accent)
         }
     }
 

@@ -4,6 +4,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.lentlog.app.data.preferences.AccentColor
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.domain.NumberFormatMode
 
@@ -66,93 +68,202 @@ private val DarkSemanticColors = SemanticColors(
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
+val LocalIsAmoledTheme = staticCompositionLocalOf { false }
+val LocalCardBorderColor = staticCompositionLocalOf { CardBorderLight }
 val LocalNumberFormatMode = staticCompositionLocalOf { NumberFormatMode.AUTO }
 
-private val LightColorScheme = lightColorScheme(
-    primary = NeutralLightPrimary,
-    onPrimary = NeutralLightOnPrimary,
-    primaryContainer = NeutralLightPrimaryContainer,
-    onPrimaryContainer = NeutralLightOnPrimaryContainer,
-    secondary = NeutralLightSecondary,
-    onSecondary = NeutralLightOnSecondary,
-    secondaryContainer = NeutralLightSecondaryContainer,
-    onSecondaryContainer = NeutralLightOnSecondaryContainer,
-    tertiary = NeutralLightTertiary,
-    onTertiary = NeutralLightOnTertiary,
-    background = NeutralLightBackground,
-    onBackground = NeutralLightOnBackground,
-    surface = NeutralLightSurface,
-    onSurface = NeutralLightOnSurface,
-    surfaceVariant = NeutralLightSurfaceVariant,
-    onSurfaceVariant = NeutralLightOnSurfaceVariant,
-    surfaceContainerLowest = NeutralLightSurfaceContainerLowest,
-    surfaceContainerLow = NeutralLightSurfaceContainerLow,
-    surfaceContainer = NeutralLightSurfaceContainer,
-    surfaceContainerHigh = NeutralLightSurfaceContainerHigh,
-    surfaceContainerHighest = NeutralLightSurfaceContainerHighest,
-    outline = NeutralLightOutline,
-    outlineVariant = NeutralLightOutlineVariant,
-    error = OverdueAccentLight,
-    errorContainer = OverdueContainerLight,
-    onErrorContainer = OnOverdueContainerLight
-)
+private fun buildLightColorScheme(accent: AccentColor): ColorScheme {
+    val palette = accentHexPalette(accent, ThemeSurface.LIGHT)
+    return lightColorScheme(
+        primary = Color(palette.primary),
+        onPrimary = Color(palette.onPrimary),
+        primaryContainer = Color(palette.primaryContainer),
+        onPrimaryContainer = Color(palette.onPrimaryContainer),
+        secondary = Color(palette.secondary),
+        onSecondary = Color(palette.onSecondary),
+        secondaryContainer = Color(palette.secondaryContainer),
+        onSecondaryContainer = Color(palette.onSecondaryContainer),
+        tertiary = Color(palette.tertiary),
+        onTertiary = Color(palette.onTertiary),
+        background = NeutralLightBackground,
+        onBackground = NeutralLightOnBackground,
+        surface = NeutralLightSurface,
+        onSurface = NeutralLightOnSurface,
+        surfaceVariant = NeutralLightSurfaceVariant,
+        onSurfaceVariant = NeutralLightOnSurfaceVariant,
+        surfaceContainerLowest = NeutralLightSurfaceContainerLowest,
+        surfaceContainerLow = NeutralLightSurfaceContainerLow,
+        surfaceContainer = NeutralLightSurfaceContainer,
+        surfaceContainerHigh = NeutralLightSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralLightSurfaceContainerHighest,
+        outline = NeutralLightOutline,
+        outlineVariant = NeutralLightOutlineVariant,
+        error = OverdueAccentLight,
+        errorContainer = OverdueContainerLight,
+        onErrorContainer = OnOverdueContainerLight
+    )
+}
 
-private val DarkColorScheme = darkColorScheme(
-    primary = NeutralDarkPrimary,
-    onPrimary = NeutralDarkOnPrimary,
-    primaryContainer = NeutralDarkPrimaryContainer,
-    onPrimaryContainer = NeutralDarkOnPrimaryContainer,
-    secondary = NeutralDarkSecondary,
-    onSecondary = NeutralDarkOnSecondary,
-    secondaryContainer = NeutralDarkSecondaryContainer,
-    onSecondaryContainer = NeutralDarkOnSecondaryContainer,
-    tertiary = NeutralDarkTertiary,
-    onTertiary = NeutralDarkOnTertiary,
-    background = NeutralDarkBackground,
-    onBackground = NeutralDarkOnBackground,
-    surface = NeutralDarkSurface,
-    onSurface = NeutralDarkOnSurface,
-    surfaceVariant = NeutralDarkSurfaceVariant,
-    onSurfaceVariant = NeutralDarkOnSurfaceVariant,
-    surfaceContainerLowest = NeutralDarkSurfaceContainerLowest,
-    surfaceContainerLow = NeutralDarkSurfaceContainerLow,
-    surfaceContainer = NeutralDarkSurfaceContainer,
-    surfaceContainerHigh = NeutralDarkSurfaceContainerHigh,
-    surfaceContainerHighest = NeutralDarkSurfaceContainerHighest,
-    outline = NeutralDarkOutline,
-    outlineVariant = NeutralDarkOutlineVariant,
-    error = OverdueAccentDark,
-    errorContainer = OverdueContainerDark,
-    onErrorContainer = OnOverdueContainerDark
-)
+private fun buildDarkColorScheme(accent: AccentColor): ColorScheme {
+    val palette = accentHexPalette(accent, ThemeSurface.DARK)
+    return darkColorScheme(
+        primary = Color(palette.primary),
+        onPrimary = Color(palette.onPrimary),
+        primaryContainer = Color(palette.primaryContainer),
+        onPrimaryContainer = Color(palette.onPrimaryContainer),
+        secondary = Color(palette.secondary),
+        onSecondary = Color(palette.onSecondary),
+        secondaryContainer = Color(palette.secondaryContainer),
+        onSecondaryContainer = Color(palette.onSecondaryContainer),
+        tertiary = Color(palette.tertiary),
+        onTertiary = Color(palette.onTertiary),
+        background = NeutralDarkBackground,
+        onBackground = NeutralDarkOnBackground,
+        surface = NeutralDarkSurface,
+        onSurface = NeutralDarkOnSurface,
+        surfaceVariant = NeutralDarkSurfaceVariant,
+        onSurfaceVariant = NeutralDarkOnSurfaceVariant,
+        surfaceContainerLowest = NeutralDarkSurfaceContainerLowest,
+        surfaceContainerLow = NeutralDarkSurfaceContainerLow,
+        surfaceContainer = NeutralDarkSurfaceContainer,
+        surfaceContainerHigh = NeutralDarkSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralDarkSurfaceContainerHighest,
+        outline = NeutralDarkOutline,
+        outlineVariant = NeutralDarkOutlineVariant,
+        error = OverdueAccentDark,
+        errorContainer = OverdueContainerDark,
+        onErrorContainer = OnOverdueContainerDark
+    )
+}
+
+private fun buildAmoledColorScheme(accent: AccentColor): ColorScheme {
+    val palette = accentHexPalette(accent, ThemeSurface.AMOLED)
+    return darkColorScheme(
+        primary = Color(palette.primary),
+        onPrimary = Color(palette.onPrimary),
+        primaryContainer = Color(palette.primaryContainer),
+        onPrimaryContainer = Color(palette.onPrimaryContainer),
+        secondary = Color(palette.secondary),
+        onSecondary = Color(palette.onSecondary),
+        secondaryContainer = Color(palette.secondaryContainer),
+        onSecondaryContainer = Color(palette.onSecondaryContainer),
+        tertiary = Color(palette.tertiary),
+        onTertiary = Color(palette.onTertiary),
+        background = NeutralAmoledBackground,
+        onBackground = NeutralAmoledOnBackground,
+        surface = NeutralAmoledSurface,
+        onSurface = NeutralAmoledOnSurface,
+        surfaceVariant = NeutralAmoledSurfaceVariant,
+        onSurfaceVariant = NeutralAmoledOnSurfaceVariant,
+        surfaceContainerLowest = NeutralAmoledSurfaceContainerLowest,
+        surfaceContainerLow = NeutralAmoledSurfaceContainerLow,
+        surfaceContainer = NeutralAmoledSurfaceContainer,
+        surfaceContainerHigh = NeutralAmoledSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralAmoledSurfaceContainerHighest,
+        outline = NeutralAmoledOutline,
+        outlineVariant = NeutralAmoledOutlineVariant,
+        error = OverdueAccentDark,
+        errorContainer = OverdueContainerDark,
+        onErrorContainer = OnOverdueContainerDark
+    )
+}
+
+private fun ColorScheme.withStyleABSurfaces(isDark: Boolean, isAmoled: Boolean): ColorScheme = when {
+    isAmoled -> copy(
+        background = NeutralAmoledBackground,
+        onBackground = NeutralAmoledOnBackground,
+        surface = NeutralAmoledSurface,
+        onSurface = NeutralAmoledOnSurface,
+        surfaceVariant = NeutralAmoledSurfaceVariant,
+        onSurfaceVariant = NeutralAmoledOnSurfaceVariant,
+        surfaceContainerLowest = NeutralAmoledSurfaceContainerLowest,
+        surfaceContainerLow = NeutralAmoledSurfaceContainerLow,
+        surfaceContainer = NeutralAmoledSurfaceContainer,
+        surfaceContainerHigh = NeutralAmoledSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralAmoledSurfaceContainerHighest,
+        outline = NeutralAmoledOutline,
+        outlineVariant = NeutralAmoledOutlineVariant,
+        error = OverdueAccentDark,
+        errorContainer = OverdueContainerDark,
+        onErrorContainer = OnOverdueContainerDark
+    )
+    isDark -> copy(
+        background = NeutralDarkBackground,
+        onBackground = NeutralDarkOnBackground,
+        surface = NeutralDarkSurface,
+        onSurface = NeutralDarkOnSurface,
+        surfaceVariant = NeutralDarkSurfaceVariant,
+        onSurfaceVariant = NeutralDarkOnSurfaceVariant,
+        surfaceContainerLowest = NeutralDarkSurfaceContainerLowest,
+        surfaceContainerLow = NeutralDarkSurfaceContainerLow,
+        surfaceContainer = NeutralDarkSurfaceContainer,
+        surfaceContainerHigh = NeutralDarkSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralDarkSurfaceContainerHighest,
+        outline = NeutralDarkOutline,
+        outlineVariant = NeutralDarkOutlineVariant,
+        error = OverdueAccentDark,
+        errorContainer = OverdueContainerDark,
+        onErrorContainer = OnOverdueContainerDark
+    )
+    else -> copy(
+        background = NeutralLightBackground,
+        onBackground = NeutralLightOnBackground,
+        surface = NeutralLightSurface,
+        onSurface = NeutralLightOnSurface,
+        surfaceVariant = NeutralLightSurfaceVariant,
+        onSurfaceVariant = NeutralLightOnSurfaceVariant,
+        surfaceContainerLowest = NeutralLightSurfaceContainerLowest,
+        surfaceContainerLow = NeutralLightSurfaceContainerLow,
+        surfaceContainer = NeutralLightSurfaceContainer,
+        surfaceContainerHigh = NeutralLightSurfaceContainerHigh,
+        surfaceContainerHighest = NeutralLightSurfaceContainerHighest,
+        outline = NeutralLightOutline,
+        outlineVariant = NeutralLightOutlineVariant,
+        error = OverdueAccentLight,
+        errorContainer = OverdueContainerLight,
+        onErrorContainer = OnOverdueContainerLight
+    )
+}
 
 @Composable
 fun LentLogTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    accentColor: AccentColor = AccentColor.BLUE,
     dynamicColor: Boolean = true,
     numberFormatMode: NumberFormatMode = NumberFormatMode.AUTO,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val isAmoled = themeMode == ThemeMode.AMOLED
+    val darkTheme = themeMode.isDarkTheme(isSystemInDarkTheme())
 
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val dynamicBase = if (darkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
+            // Pull only wallpaper accent roles while preserving Style A+B surface contrast & borders.
+            dynamicBase.withStyleABSurfaces(isDark = darkTheme, isAmoled = isAmoled)
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        isAmoled -> buildAmoledColorScheme(accentColor)
+        darkTheme -> buildDarkColorScheme(accentColor)
+        else -> buildLightColorScheme(accentColor)
     }
 
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
+    val cardBorderColor = when {
+        isAmoled -> CardBorderAmoled
+        darkTheme -> CardBorderDark
+        else -> CardBorderLight
+    }
 
     CompositionLocalProvider(
         LocalSemanticColors provides semanticColors,
         LocalIsDarkTheme provides darkTheme,
+        LocalIsAmoledTheme provides isAmoled,
+        LocalCardBorderColor provides cardBorderColor,
         LocalNumberFormatMode provides numberFormatMode
     ) {
         MaterialTheme(
@@ -170,6 +281,12 @@ object LentLogColors {
     val isDark: Boolean
         @Composable get() = LocalIsDarkTheme.current
 
+    val isAmoled: Boolean
+        @Composable get() = LocalIsAmoledTheme.current
+
+    val cardBorder: Color
+        @Composable get() = LocalCardBorderColor.current
+
     val numberFormatMode: NumberFormatMode
         @Composable get() = LocalNumberFormatMode.current
 }
@@ -186,7 +303,7 @@ fun syncNightMode(context: Context, themeMode: ThemeMode) {
     val nightMode = when (themeMode) {
         ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
         ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-        ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+        ThemeMode.DARK, ThemeMode.AMOLED -> UiModeManager.MODE_NIGHT_YES
     }
     try {
         val prefs = context.getSharedPreferences(THEME_SYNC_PREFS, Context.MODE_PRIVATE)

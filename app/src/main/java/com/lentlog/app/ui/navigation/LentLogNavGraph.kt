@@ -271,6 +271,8 @@ fun LentLogNavGraph(
                 onSelectCurrency = viewModel::setCurrencySymbol,
                 onSelectNumberFormat = viewModel::setNumberFormatMode,
                 onSelectTheme = viewModel::setThemeMode,
+                onSelectAccentColor = viewModel::setAccentColor,
+                onSelectAccentColorDisablingDynamic = viewModel::selectAccentColorAndDisableDynamic,
                 onToggleDynamicColor = viewModel::setDynamicColor,
                 onToggleReminders = viewModel::setRemindersEnabled,
                 onNotificationPermissionDenied = viewModel::notifyPermissionDenied,

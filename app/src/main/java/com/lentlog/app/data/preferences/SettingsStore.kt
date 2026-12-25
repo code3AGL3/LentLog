@@ -15,7 +15,34 @@ import kotlinx.coroutines.flow.map
 enum class ThemeMode(val label: String) {
     SYSTEM("System"),
     LIGHT("Light"),
-    DARK("Dark")
+    DARK("Dark"),
+    AMOLED("AMOLED");
+
+    fun isDarkTheme(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK, AMOLED -> true
+    }
+
+    companion object {
+        fun fromStorage(raw: String?): ThemeMode =
+            entries.firstOrNull { it.name == raw } ?: SYSTEM
+    }
+}
+
+enum class AccentColor(val label: String, val swatchHex: Long) {
+    BLUE("Blue", 0xFF2F5FD0L),
+    EMERALD("Emerald", 0xFF1B7A52L),
+    TEAL("Teal", 0xFF0E7480L),
+    VIOLET("Violet", 0xFF6B4EC7L),
+    AMBER("Amber", 0xFFB8760EL),
+    CORAL("Coral", 0xFFC04E6BL),
+    MONO("Mono", 0xFF5A6472L);
+
+    companion object {
+        fun fromStorage(raw: String?): AccentColor =
+            entries.firstOrNull { it.name == raw } ?: BLUE
+    }
 }
 
 data class CurrencyOption(
@@ -38,6 +65,7 @@ data class UserSettings(
     val currencySymbol: String = "₹",
     val numberFormatMode: NumberFormatMode = NumberFormatMode.AUTO,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentColor: AccentColor = AccentColor.BLUE,
     val dynamicColor: Boolean = true,
     val remindersEnabled: Boolean = false,
     val hasCompletedSetup: Boolean = false,
@@ -69,6 +97,7 @@ class SettingsStore(private val context: Context) {
         val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
         val NUMBER_FORMAT_MODE = stringPreferencesKey("number_format_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_COLOR = stringPreferencesKey("accent_color")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
@@ -81,8 +110,8 @@ class SettingsStore(private val context: Context) {
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
-        val themeModeRaw = prefs[Keys.THEME_MODE]
-        val themeMode = ThemeMode.entries.firstOrNull { it.name == themeModeRaw } ?: ThemeMode.SYSTEM
+        val themeMode = ThemeMode.fromStorage(prefs[Keys.THEME_MODE])
+        val accentColor = AccentColor.fromStorage(prefs[Keys.ACCENT_COLOR])
         val numberFormatRaw = prefs[Keys.NUMBER_FORMAT_MODE]
         val numberFormatMode = NumberFormatMode.entries.firstOrNull { it.name == numberFormatRaw }
             ?: NumberFormatMode.AUTO
@@ -90,6 +119,7 @@ class SettingsStore(private val context: Context) {
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "₹",
             numberFormatMode = numberFormatMode,
             themeMode = themeMode,
+            accentColor = accentColor,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
@@ -112,6 +142,17 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setAccentColor(accent: AccentColor) {
+        context.settingsDataStore.edit { it[Keys.ACCENT_COLOR] = accent.name }
+    }
+
+    suspend fun selectAccentColorAndDisableDynamic(accent: AccentColor) {
+        context.settingsDataStore.edit {
+            it[Keys.ACCENT_COLOR] = accent.name
+            it[Keys.DYNAMIC_COLOR] = false
+        }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {

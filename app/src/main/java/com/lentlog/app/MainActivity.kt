@@ -91,7 +91,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.8-test.3"
 
         val container = (application as LentLogApp).container
 
@@ -153,11 +153,7 @@ class MainActivity : FragmentActivity() {
             var whatsNewDismissed by remember { mutableStateOf(false) }
             val coroutineScope = rememberCoroutineScope()
 
-            val isDark = when (settings.themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
+            val isDark = settings.themeMode.isDarkTheme(isSystemInDarkTheme())
 
             LaunchedEffect(isDark) {
                 updatePrivacyOverlayTheme(isDark)
@@ -228,6 +224,7 @@ class MainActivity : FragmentActivity() {
 
             LentLogTheme(
                 themeMode = settings.themeMode,
+                accentColor = settings.accentColor,
                 dynamicColor = settings.dynamicColor,
                 numberFormatMode = settings.numberFormatMode
             ) {

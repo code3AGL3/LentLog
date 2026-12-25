@@ -1,6 +1,9 @@
 package com.lentlog.app.ui.detail
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,10 +24,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,11 +40,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Summarize
@@ -55,6 +65,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -63,6 +74,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -99,6 +111,8 @@ import com.lentlog.app.domain.MoneyUtils
 import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.PersonRepaymentItem
 import com.lentlog.app.domain.PersonSummary
+import com.lentlog.app.domain.ReminderTemplates
+import com.lentlog.app.domain.ReminderTone
 import com.lentlog.app.domain.RepaymentAllocation
 import com.lentlog.app.domain.RepaymentRecord
 import com.lentlog.app.domain.StatementPdfHelpers
@@ -175,6 +189,7 @@ fun PersonLedgerScreen(
     var deletingRepaymentItem by remember { mutableStateOf<PersonRepaymentItem?>(null) }
     var sortNewestFirst by rememberSaveable { mutableStateOf(false) }
     var showShareMenu by remember { mutableStateOf(false) }
+    var showReminderSheet by remember { mutableStateOf(false) }
     var isExportingPdf by remember { mutableStateOf(false) }
 
     val person = uiState.person
@@ -393,7 +408,7 @@ fun PersonLedgerScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        scrolledContainerColor = MaterialTheme.colorScheme.background
                     ),
                     scrollBehavior = scrollBehavior
                 )
@@ -467,7 +482,8 @@ fun PersonLedgerScreen(
                             repaymentInitialLoanId = targetList.firstOrNull()?.loan?.id
                                 ?: person.unpaidEntriesOldestFirst.firstOrNull()?.loan?.id
                             showRepaymentSheet = true
-                        }
+                        },
+                        onOpenReminderSheet = { showReminderSheet = true }
                     )
                 }
 
@@ -792,6 +808,250 @@ fun PersonLedgerScreen(
             onDismiss = { deletingRepaymentItem = null }
         )
     }
+
+    if (showReminderSheet && person != null) {
+        ReminderTemplateSheet(
+            person = person,
+            currencySymbol = uiState.currencySymbol,
+            todayEpochDay = uiState.todayEpochDay,
+            currentYear = currentYear,
+            onDismiss = { showReminderSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTemplateSheet(
+    person: PersonSummary,
+    currencySymbol: String,
+    todayEpochDay: Long,
+    currentYear: Int,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val sheetSnackbarHostState = remember { SnackbarHostState() }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val formatMode = LentLogColors.numberFormatMode
+    val isEvenOrSettled = person.netRemainingMinor == 0L
+
+    var selectedTone by rememberSaveable(person.personKey) {
+        mutableStateOf(ReminderTone.FRIENDLY)
+    }
+    val generatedText = remember(person, selectedTone, currencySymbol, todayEpochDay, currentYear, formatMode) {
+        ReminderTemplates.generate(
+            person = person,
+            tone = selectedTone,
+            currencySymbol = currencySymbol,
+            todayEpochDay = todayEpochDay,
+            currentYear = currentYear,
+            formatMode = formatMode
+        )
+    }
+    var draftText by rememberSaveable(person.personKey, selectedTone) {
+        mutableStateOf(generatedText)
+    }
+    val isEdited = draftText != generatedText
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        com.lentlog.app.ui.lock.ProtectOverlayWindow()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isEvenOrSettled) "Balance note" else "Polite reminder",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Customize the message before copying or sharing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    ReminderTone.entries.forEachIndexed { index, tone ->
+                        SegmentedButton(
+                            selected = selectedTone == tone,
+                            onClick = {
+                                selectedTone = tone
+                                draftText = ReminderTemplates.generate(
+                                    person = person,
+                                    tone = tone,
+                                    currencySymbol = currencySymbol,
+                                    todayEpochDay = todayEpochDay,
+                                    currentYear = currentYear,
+                                    formatMode = formatMode
+                                )
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = ReminderTone.entries.size
+                            ),
+                            label = {
+                                Text(
+                                    text = tone.label,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = draftText,
+                    onValueChange = { draftText = it },
+                    label = { Text("Message") },
+                    minLines = 4,
+                    maxLines = 8,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (isEdited) {
+                    TextButton(
+                        onClick = { draftText = generatedText },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RestartAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reset template")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText("LentLog message", draftText)
+                            )
+                            coroutineScope.launch {
+                                sheetSnackbarHostState.showSnackbar("Message copied")
+                            }
+                        } else {
+                            coroutineScope.launch {
+                                sheetSnackbarHostState.showSnackbar("Clipboard unavailable")
+                            }
+                        }
+                    },
+                    enabled = draftText.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Copy",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_SUBJECT,
+                                if (isEvenOrSettled) {
+                                    "LentLog – Balance note"
+                                } else {
+                                    "LentLog – Gentle reminder"
+                                }
+                            )
+                            putExtra(Intent.EXTRA_TEXT, draftText)
+                        }
+                        AppLockManager.suppressNextExternalLaunch()
+                        try {
+                            context.startActivity(
+                                Intent.createChooser(
+                                    sendIntent,
+                                    if (isEvenOrSettled) "Share balance note" else "Share reminder"
+                                )
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                            AppLockManager.clearSuppress()
+                            coroutineScope.launch {
+                                sheetSnackbarHostState.showSnackbar("No app available to share this message")
+                            }
+                        } catch (e: Exception) {
+                            AppLockManager.clearSuppress()
+                            // Do NOT log message text, person name, or amount.
+                            ErrorLogManager.recordNonFatal(
+                                context,
+                                "Reminder share",
+                                IllegalStateException(e.javaClass.simpleName)
+                            )
+                            coroutineScope.launch {
+                                sheetSnackbarHostState.showSnackbar(
+                                    "Could not share message — please try Copy instead."
+                                )
+                            }
+                        }
+                    },
+                    enabled = draftText.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Share",
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            SnackbarHost(hostState = sheetSnackbarHostState)
+        }
+    }
 }
 
 private data class LedgerHeadline(
@@ -806,7 +1066,8 @@ private fun PersonLedgerSummaryCard(
     person: PersonSummary,
     currencySymbol: String,
     onAddEntry: () -> Unit,
-    onRecordReturn: () -> Unit
+    onRecordReturn: () -> Unit,
+    onOpenReminderSheet: () -> Unit
 ) {
     val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
@@ -893,7 +1154,8 @@ private fun PersonLedgerSummaryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1039,6 +1301,57 @@ private fun PersonLedgerSummaryCard(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val hasNetBalance = person.netRemainingMinor != 0L
+            val reminderLabel = ReminderTemplates.actionButtonLabel(person.netRemainingMinor)
+            Surface(
+                onClick = onOpenReminderSheet,
+                shape = RoundedCornerShape(12.dp),
+                color = if (hasNetBalance) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    Color.Transparent
+                },
+                contentColor = if (hasNetBalance) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                border = if (hasNetBalance) {
+                    null
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = reminderLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
@@ -1132,7 +1445,8 @@ private fun LedgerEntryCard(
             .heightIn(min = LedgerEntryCardMinHeight),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1301,16 +1615,16 @@ private fun LedgerSummaryFooterCard(
         is LedgerFooterSummary.SingleDirection -> summary.status
     }
     val containerColor = accentColor
-        .copy(alpha = if (isDark) 0.08f else 0.045f)
+        .copy(alpha = if (isDark) 0.11f else 0.06f)
         .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
-    val borderColor = accentColor.copy(alpha = if (isDark) 0.34f else 0.28f)
+    val borderColor = accentColor.copy(alpha = if (isDark) 0.42f else 0.34f)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 2.dp
+        border = BorderStroke(1.25.dp, borderColor),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1553,7 +1867,8 @@ private fun PersonRepaymentsCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             repayments.forEachIndexed { index, item ->
@@ -1777,7 +2092,8 @@ private fun EntryDetailSheet(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp
+                        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+                        tonalElevation = 0.dp
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             entry.repayments.forEachIndexed { idx, repayment ->
