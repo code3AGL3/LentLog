@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -430,7 +431,7 @@ private fun CurrencyOptionRow(
     val border = if (selected) {
         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        BorderStroke(1.dp, LentLogColors.cardBorder)
     }
 
     Surface(
@@ -536,7 +537,8 @@ private fun ColorModeStep(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                border = BorderStroke(1.dp, LentLogColors.cardBorder),
+                tonalElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -555,7 +557,8 @@ private fun ColorModeStep(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp
+                        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+                        tonalElevation = 0.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -623,17 +626,24 @@ private fun ColorModeStep(
                 )
                 ThemeOptionCard(
                     title = "Light",
-                    subtitle = "Clean light surfaces and icon",
+                    subtitle = "Clean light surfaces",
                     icon = Icons.Rounded.LightMode,
                     selected = selectedThemeMode == ThemeMode.LIGHT,
                     onClick = { onSelectTheme(ThemeMode.LIGHT) }
                 )
                 ThemeOptionCard(
                     title = "Dark",
-                    subtitle = "Calm dark surfaces and icon",
+                    subtitle = "Calm dark slate surfaces",
                     icon = Icons.Rounded.DarkMode,
                     selected = selectedThemeMode == ThemeMode.DARK,
                     onClick = { onSelectTheme(ThemeMode.DARK) }
+                )
+                ThemeOptionCard(
+                    title = "AMOLED",
+                    subtitle = "Pure black canvas with crisp borders",
+                    icon = Icons.Rounded.Contrast,
+                    selected = selectedThemeMode == ThemeMode.AMOLED,
+                    onClick = { onSelectTheme(ThemeMode.AMOLED) }
                 )
             }
 
@@ -664,7 +674,7 @@ private fun ThemeOptionCard(
     val border = if (selected) {
         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        BorderStroke(1.dp, LentLogColors.cardBorder)
     }
 
     Surface(

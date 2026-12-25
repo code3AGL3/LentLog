@@ -1,5 +1,6 @@
 package com.lentlog.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,7 +145,8 @@ fun PersonSummaryCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -372,7 +374,8 @@ fun LoanCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier

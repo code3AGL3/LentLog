@@ -238,6 +238,33 @@ private fun PersonLedgerMixed360DarkPreview() {
 }
 
 @Preview(
+    name = "Person Ledger Mixed 360dp - AMOLED",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun PersonLedgerMixed360AmoledPreview() {
+    LentLogTheme(themeMode = ThemeMode.AMOLED, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleMixedLedgerPerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan Kulkarni"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
     name = "Person Ledger Mixed 360dp - Font 1.3x",
     showBackground = true,
     widthDp = 360,

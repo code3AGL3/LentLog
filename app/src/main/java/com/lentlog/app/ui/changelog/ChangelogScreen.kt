@@ -1,5 +1,6 @@
 package com.lentlog.app.ui.changelog
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -307,7 +308,8 @@ private fun ChangelogEntryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier

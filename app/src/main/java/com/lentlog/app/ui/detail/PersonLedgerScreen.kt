@@ -408,7 +408,7 @@ fun PersonLedgerScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        scrolledContainerColor = MaterialTheme.colorScheme.background
                     ),
                     scrollBehavior = scrollBehavior
                 )
@@ -1154,7 +1154,8 @@ private fun PersonLedgerSummaryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1444,7 +1445,8 @@ private fun LedgerEntryCard(
             .heightIn(min = LedgerEntryCardMinHeight),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1613,16 +1615,16 @@ private fun LedgerSummaryFooterCard(
         is LedgerFooterSummary.SingleDirection -> summary.status
     }
     val containerColor = accentColor
-        .copy(alpha = if (isDark) 0.08f else 0.045f)
+        .copy(alpha = if (isDark) 0.11f else 0.06f)
         .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
-    val borderColor = accentColor.copy(alpha = if (isDark) 0.34f else 0.28f)
+    val borderColor = accentColor.copy(alpha = if (isDark) 0.42f else 0.34f)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 2.dp
+        border = BorderStroke(1.25.dp, borderColor),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1865,7 +1867,8 @@ private fun PersonRepaymentsCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+        tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             repayments.forEachIndexed { index, item ->
@@ -2089,7 +2092,8 @@ private fun EntryDetailSheet(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp
+                        border = BorderStroke(1.dp, LentLogColors.cardBorder),
+                        tonalElevation = 0.dp
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             entry.repayments.forEachIndexed { idx, repayment ->

@@ -13,6 +13,15 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.8-test.3",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Upgraded card separation across Light, Dark, and AMOLED with stronger surface contrast and crisp 1dp hairline borders.",
+                "Added AMOLED pure-black theme mode in Settings → Appearance and Setup (keeps dynamic wallpaper accents when Dynamic color is enabled).",
+                "Added a shared 7-swatch Accent color picker (Blue, Emerald, Teal, Violet, Amber, Coral, Mono) that automatically switches off Dynamic color when tapped."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.8-test.2",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
