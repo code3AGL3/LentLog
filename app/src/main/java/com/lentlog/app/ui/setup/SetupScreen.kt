@@ -579,7 +579,7 @@ private fun ColorModeStep(
                                     StatusBadge(status = LoanStatus.PENDING, compact = true)
                                 }
                                 Text(
-                                    text = "${MoneyUtils.formatCurrency(SAMPLE_BALANCE_MINOR, currencySymbol)} left",
+                                    text = "${MoneyUtils.formatCurrency(SAMPLE_BALANCE_MINOR, currencySymbol, formatMode = LentLogColors.numberFormatMode)} left",
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         fontFeatureSettings = "tnum"
@@ -589,7 +589,7 @@ private fun ColorModeStep(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Lent ${MoneyUtils.formatCurrency(2500_00L, currencySymbol)} · Returned ${MoneyUtils.formatCurrency(1000_00L, currencySymbol)}",
+                                text = "Lent ${MoneyUtils.formatCurrency(2500_00L, currencySymbol, formatMode = LentLogColors.numberFormatMode)} · Returned ${MoneyUtils.formatCurrency(1000_00L, currencySymbol, formatMode = LentLogColors.numberFormatMode)}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

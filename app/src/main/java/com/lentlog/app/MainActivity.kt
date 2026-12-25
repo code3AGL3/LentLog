@@ -80,7 +80,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.1"
 
         val container = (application as LentLogApp).container
 
@@ -191,7 +191,8 @@ class MainActivity : FragmentActivity() {
 
             LentLogTheme(
                 themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColor
+                dynamicColor = settings.dynamicColor,
+                numberFormatMode = settings.numberFormatMode
             ) {
                 CompositionLocalProvider(
                     LocalAppLockEnabled provides settings.appLockEnabled

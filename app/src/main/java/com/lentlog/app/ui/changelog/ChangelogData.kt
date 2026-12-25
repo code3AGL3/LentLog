@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.1",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Offline Error logs viewer in Settings (captures crashes and non-fatal errors locally with copy, share, and clear controls; no names, remarks, or amounts stored).",
+                "Search by person name, remark, or amount (with subtle match hints on cards) plus due-date quick chips (+7d, +15d, +30d, +1 month) in Add/Edit Entry.",
+                "Number format toggle (Auto / Indian / Intl) with live preview updating all screens, summaries, PDF statements, and reminders immediately.",
+                "Side-by-side debug install (LentLog Test) with TEST-badged icons and logos."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

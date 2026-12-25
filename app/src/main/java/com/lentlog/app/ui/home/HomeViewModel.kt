@@ -45,11 +45,13 @@ class HomeViewModel(
         val totals = LoanCalculations.calculateDashboardTotals(summaries)
         val people = LoanCalculations.groupByPerson(summaries)
         val peopleCounts = LoanCalculations.calculatePeopleFilterCounts(people, directionFilter)
-        val filteredPeople = LoanCalculations.filterAndSortPeople(
+        val (filteredPeople, matchHints) = LoanCalculations.filterAndSortPeopleWithHints(
             people = people,
             filter = filter,
             searchQuery = query,
-            directionFilter = directionFilter
+            directionFilter = directionFilter,
+            currencySymbol = settings.currencySymbol,
+            formatMode = settings.numberFormatMode
         )
         val suggestions = LoanCalculations.deduplicateBorrowerSuggestions(summaries)
         HomeUiState(
@@ -60,6 +62,7 @@ class HomeViewModel(
             totals = totals,
             peopleCounts = peopleCounts,
             filteredPeople = filteredPeople,
+            searchMatchHints = matchHints,
             borrowerSuggestions = suggestions,
             todayEpochDay = todayFlow.value,
             isLoading = false

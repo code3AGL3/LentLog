@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.data.logs.ErrorLogManager
 import com.lentlog.app.domain.LoanCalculations
 import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
@@ -161,6 +162,7 @@ fun PersonLedgerScreen(
     onDeleteRepayment: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     LaunchedEffect(uiState.shouldNavigateBack, uiState.isLoading) {
         if (!uiState.isLoading && uiState.shouldNavigateBack) {
             onNavigateBack()
@@ -219,11 +221,13 @@ fun PersonLedgerScreen(
                         destinationUri = uri,
                         person = target,
                         currencySymbol = uiState.currencySymbol,
-                        currentYear = currentYear
+                        currentYear = currentYear,
+                        formatMode = formatMode
                     )
                 }
                 snackbarHostState.showSnackbar("PDF statement saved.")
             } catch (e: Exception) {
+                ErrorLogManager.recordNonFatal(context, "PDF save", e)
                 snackbarHostState.showSnackbar("Could not save PDF: ${e.message ?: "unknown error"}")
             } finally {
                 isExportingPdf = false
@@ -299,7 +303,8 @@ fun PersonLedgerScreen(
                                                             context = context,
                                                             person = person,
                                                             currencySymbol = uiState.currencySymbol,
-                                                            currentYear = currentYear
+                                                            currentYear = currentYear,
+                                                            formatMode = formatMode
                                                         )
                                                     }
                                                     AppLockManager.suppressNextExternalLaunch()
@@ -316,6 +321,7 @@ fun PersonLedgerScreen(
                                                     }
                                                 } catch (e: Exception) {
                                                     AppLockManager.clearSuppress()
+                                                    ErrorLogManager.recordNonFatal(context, "PDF export", e)
                                                     snackbarHostState.showSnackbar(
                                                         "Could not create PDF: ${e.message ?: "unknown error"}"
                                                     )
@@ -346,6 +352,7 @@ fun PersonLedgerScreen(
                                                 savePdfLauncher.launch(filename)
                                             } catch (e: Exception) {
                                                 AppLockManager.clearSuppress()
+                                                ErrorLogManager.recordNonFatal(context, "PDF save", e)
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar(
                                                         "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -369,7 +376,8 @@ fun PersonLedgerScreen(
                                             val shareText = LoanCalculations.formatPersonBalanceSummary(
                                                 person = person,
                                                 currencySymbol = uiState.currencySymbol,
-                                                currentYear = currentYear
+                                                currentYear = currentYear,
+                                                formatMode = formatMode
                                             )
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
@@ -740,7 +748,7 @@ fun PersonLedgerScreen(
         ConfirmDeleteDialog(
             title = "Delete entry?",
             message = "Remove the $dateLabel loan of ${
-                MoneyUtils.formatCurrency(deleteLoanTarget.loan.amountMinor, uiState.currencySymbol)
+                MoneyUtils.formatCurrency(deleteLoanTarget.loan.amountMinor, uiState.currencySymbol, formatMode = formatMode)
             } and its ${deleteLoanTarget.repayments.size} repayment record(s)? This cannot be undone.",
             onConfirm = {
                 onDeleteLoan(deleteLoanTarget.loan.id)
@@ -762,8 +770,7 @@ fun PersonLedgerScreen(
                     "Remove the ${
                         MoneyUtils.formatCurrency(
                             deleteRepaymentTarget.repayment.amountMinor,
-                            uiState.currencySymbol
-                        )
+                            uiState.currencySymbol, formatMode = formatMode)
                     } return for the $loanDateLabel loan?"
                 )
                 if (willReopen) {
@@ -793,6 +800,7 @@ private fun PersonLedgerSummaryCard(
     onAddEntry: () -> Unit,
     onRecordReturn: () -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
     val isSettled = person.status == LoanStatus.SETTLED
     val isBorrowedOnly = person.hasBorrowed && !person.hasLent
@@ -807,32 +815,32 @@ private fun PersonLedgerSummaryCard(
         person.hasBothDirections -> when {
             person.netRemainingMinor > 0L -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol),
+                value = MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 subtitle = "Owed to you",
                 color = MaterialTheme.colorScheme.onSurface
             )
             person.netRemainingMinor < 0L -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol),
+                value = MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 subtitle = "You owe",
                 color = semantic.borrowed
             )
             else -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(0L, currencySymbol),
+                value = MoneyUtils.formatCurrency(0L, currencySymbol, formatMode = formatMode),
                 subtitle = "Even",
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
         isBorrowedOnly -> LedgerHeadline(
             label = "You owe",
-            value = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol),
+            value = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol, formatMode = formatMode),
             subtitle = "",
             color = semantic.borrowed
         )
         else -> LedgerHeadline(
             label = "Balance left",
-            value = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol),
+            value = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol, formatMode = formatMode),
             subtitle = "",
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -946,7 +954,7 @@ private fun PersonLedgerSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(leftMetaAmount, currencySymbol),
+                        text = MoneyUtils.formatCurrency(leftMetaAmount, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -963,7 +971,7 @@ private fun PersonLedgerSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(rightMetaAmount, currencySymbol),
+                        text = MoneyUtils.formatCurrency(rightMetaAmount, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -1040,6 +1048,7 @@ private fun PersonLedgerTable(
     onViewEntryRepayments: (LoanSummary) -> Unit,
     onDeleteEntry: (LoanSummary) -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
     val showMixedMicroLabels = person.hasBothDirections && directionFilter == PersonDirectionFilter.ALL
     val isNarrow = LocalConfiguration.current.screenWidthDp < 385
@@ -1159,7 +1168,7 @@ private fun PersonLedgerTable(
 
                     // 2. Principal Amount
                     TableCellText(
-                        text = MoneyUtils.formatAmount(entry.loan.amountMinor, currencySymbol),
+                        text = MoneyUtils.formatAmount(entry.loan.amountMinor, currencySymbol, formatMode = formatMode),
                         color = primaryCellColor,
                         fontWeight = if (isSettled) FontWeight.Normal else FontWeight.Medium,
                         fontSize = cellFontSize,
@@ -1169,7 +1178,7 @@ private fun PersonLedgerTable(
 
                     // 3. Paid (neutral onSurfaceVariant when 0)
                     TableCellText(
-                        text = MoneyUtils.formatAmount(entry.totalReturnedMinor, currencySymbol),
+                        text = MoneyUtils.formatAmount(entry.totalReturnedMinor, currencySymbol, formatMode = formatMode),
                         color = when {
                             isSettled -> mutedContent
                             entry.totalReturnedMinor > 0L -> if (isBorrowed) semantic.borrowed else semantic.settled
@@ -1190,7 +1199,7 @@ private fun PersonLedgerTable(
                         text = if (entry.remainingMinor == 0L) {
                             "NIL"
                         } else {
-                            MoneyUtils.formatAmount(entry.remainingMinor, currencySymbol)
+                            MoneyUtils.formatAmount(entry.remainingMinor, currencySymbol, formatMode = formatMode)
                         },
                         color = when {
                             entry.remainingMinor == 0L -> semantic.settled
@@ -1316,7 +1325,7 @@ private fun PersonLedgerTable(
                     modifier = Modifier.weight(LedgerTableSpec.DateWeight)
                 )
                 TableCellText(
-                    text = MoneyUtils.formatAmount(totalAmountMinor, currencySymbol),
+                    text = MoneyUtils.formatAmount(totalAmountMinor, currencySymbol, formatMode = formatMode),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold,
                     fontSize = cellFontSize,
@@ -1324,7 +1333,7 @@ private fun PersonLedgerTable(
                     modifier = Modifier.weight(LedgerTableSpec.LentWeight)
                 )
                 TableCellText(
-                    text = MoneyUtils.formatAmount(totalPaidMinor, currencySymbol),
+                    text = MoneyUtils.formatAmount(totalPaidMinor, currencySymbol, formatMode = formatMode),
                     color = if (totalPaidMinor > 0L) {
                         if (directionFilter == PersonDirectionFilter.BORROWED) {
                             semantic.borrowed
@@ -1343,9 +1352,9 @@ private fun PersonLedgerTable(
                     text = if (totalRemainingMinor == 0L) {
                         "NIL"
                     } else if (showMixedMicroLabels) {
-                        MoneyUtils.formatAmount(kotlin.math.abs(person.netRemainingMinor), currencySymbol)
+                        MoneyUtils.formatAmount(kotlin.math.abs(person.netRemainingMinor), currencySymbol, formatMode = formatMode)
                     } else {
-                        MoneyUtils.formatAmount(totalRemainingMinor, currencySymbol)
+                        MoneyUtils.formatAmount(totalRemainingMinor, currencySymbol, formatMode = formatMode)
                     },
                     color = when {
                         totalRemainingMinor == 0L -> semantic.settled
@@ -1454,6 +1463,7 @@ private fun PersonRepaymentsCard(
     onEdit: (PersonRepaymentItem) -> Unit,
     onDelete: (PersonRepaymentItem) -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
 
     Surface(
@@ -1481,7 +1491,7 @@ private fun PersonRepaymentsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol)} $verb",
+                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol, formatMode = formatMode)} $verb",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
@@ -1549,6 +1559,7 @@ private fun EntryDetailSheet(
     onEditRepayment: (RepaymentRecord) -> Unit,
     onDeleteRepayment: (RepaymentRecord) -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val semantic = LentLogColors.semantic
     val isSettled = entry.status == LoanStatus.SETTLED
@@ -1609,11 +1620,11 @@ private fun EntryDetailSheet(
                     ) {
                         EntryMetaRow(
                             if (isBorrowed) "Borrowed" else "Lent",
-                            MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol)
+                            MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol, formatMode = formatMode)
                         )
                         EntryMetaRow(
                             "Paid",
-                            MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol),
+                            MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol, formatMode = formatMode),
                             valueColor = if (entry.totalReturnedMinor > 0L) {
                                 if (isBorrowed) semantic.borrowed else semantic.settled
                             } else {
@@ -1625,7 +1636,7 @@ private fun EntryDetailSheet(
                             if (entry.remainingMinor == 0L) {
                                 "NIL"
                             } else {
-                                MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
+                                MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol, formatMode = formatMode)
                             },
                             valueColor = when {
                                 entry.status == LoanStatus.SETTLED -> semantic.settled
@@ -1709,7 +1720,7 @@ private fun EntryDetailSheet(
                                     }
                                     Text(
                                         text = "${if (isBorrowed) "−" else "+"}${
-                                            MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol)
+                                            MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol, formatMode = formatMode)
                                         }",
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontWeight = FontWeight.SemiBold,

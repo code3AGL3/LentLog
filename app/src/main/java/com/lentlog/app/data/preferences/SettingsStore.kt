@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.lentlog.app.domain.NumberFormatMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +36,7 @@ val APP_LOCK_TIMEOUT_OPTIONS = listOf(
 
 data class UserSettings(
     val currencySymbol: String = "₹",
+    val numberFormatMode: NumberFormatMode = NumberFormatMode.AUTO,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val remindersEnabled: Boolean = false,
@@ -64,6 +66,7 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
+        val NUMBER_FORMAT_MODE = stringPreferencesKey("number_format_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
@@ -78,8 +81,12 @@ class SettingsStore(private val context: Context) {
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
         val themeModeRaw = prefs[Keys.THEME_MODE]
         val themeMode = ThemeMode.entries.firstOrNull { it.name == themeModeRaw } ?: ThemeMode.SYSTEM
+        val numberFormatRaw = prefs[Keys.NUMBER_FORMAT_MODE]
+        val numberFormatMode = NumberFormatMode.entries.firstOrNull { it.name == numberFormatRaw }
+            ?: NumberFormatMode.AUTO
         UserSettings(
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "₹",
+            numberFormatMode = numberFormatMode,
             themeMode = themeMode,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
@@ -94,6 +101,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setCurrencySymbol(symbol: String) {
         context.settingsDataStore.edit { it[Keys.CURRENCY_SYMBOL] = symbol }
+    }
+
+    suspend fun setNumberFormatMode(mode: NumberFormatMode) {
+        context.settingsDataStore.edit { it[Keys.NUMBER_FORMAT_MODE] = mode.name }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

@@ -29,7 +29,8 @@ class DueDateReminderWorker(
             NotificationHelper.showReminderNotification(
                 context = applicationContext,
                 digest = digest,
-                currencySymbol = settings.currencySymbol
+                currencySymbol = settings.currencySymbol,
+                formatMode = settings.numberFormatMode
             )
         }
         return Result.success()

@@ -41,42 +41,44 @@ fun PersonSummaryCard(
     onClick: () -> Unit,
     onAddLoanForPerson: () -> Unit,
     onRecordReturn: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchMatchHint: String? = null
 ) {
     val semantic = LentLogColors.semantic
+    val formatMode = LentLogColors.numberFormatMode
     val isSettled = person.status == LoanStatus.SETTLED
     val isOverdue = person.status == LoanStatus.OVERDUE
 
     val (primaryAmountText, primarySubtitle, amountColor) = when {
         isSettled -> Triple(
-            MoneyUtils.formatCurrency(person.totalOriginalMinor, currencySymbol),
+            MoneyUtils.formatCurrency(person.totalOriginalMinor, currencySymbol, formatMode = formatMode),
             "settled",
             semantic.settled
         )
         person.hasBothDirections -> when {
             person.netRemainingMinor > 0L -> Triple(
-                MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol),
+                MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 "owed to you (net)",
                 MaterialTheme.colorScheme.onSurface
             )
             person.netRemainingMinor < 0L -> Triple(
-                MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol),
+                MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 "you owe (net)",
                 semantic.borrowed
             )
             else -> Triple(
-                MoneyUtils.formatCurrency(0L, currencySymbol),
+                MoneyUtils.formatCurrency(0L, currencySymbol, formatMode = formatMode),
                 "even (open entries)",
                 MaterialTheme.colorScheme.onSurface
             )
         }
         person.hasBorrowed -> Triple(
-            MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol),
+            MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol, formatMode = formatMode),
             "you owe",
             semantic.borrowed
         )
         else -> Triple(
-            MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol),
+            MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol, formatMode = formatMode),
             "owed to you",
             MaterialTheme.colorScheme.onSurface
         )
@@ -101,14 +103,14 @@ fun PersonSummaryCard(
 
     val breakdownText = when {
         person.hasBothDirections ->
-            "Lent ${MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol)} · " +
-                "Borrowed ${MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol)}"
+            "Lent ${MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol, formatMode = formatMode)} · " +
+                "Borrowed ${MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol, formatMode = formatMode)}"
         person.hasBorrowed ->
-            "Borrowed ${MoneyUtils.formatCurrency(person.totalBorrowedMinor, currencySymbol)} · " +
-                "Paid ${MoneyUtils.formatCurrency(person.totalBorrowedPaidMinor, currencySymbol)}"
+            "Borrowed ${MoneyUtils.formatCurrency(person.totalBorrowedMinor, currencySymbol, formatMode = formatMode)} · " +
+                "Paid ${MoneyUtils.formatCurrency(person.totalBorrowedPaidMinor, currencySymbol, formatMode = formatMode)}"
         else ->
-            "Lent ${MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol)} · " +
-                "Returned ${MoneyUtils.formatCurrency(person.totalLentReturnedMinor, currencySymbol)}"
+            "Lent ${MoneyUtils.formatCurrency(person.totalLentMinor, currencySymbol, formatMode = formatMode)} · " +
+                "Returned ${MoneyUtils.formatCurrency(person.totalLentReturnedMinor, currencySymbol, formatMode = formatMode)}"
     }
 
     val actions = buildList {
@@ -235,6 +237,21 @@ fun PersonSummaryCard(
                 modifier = Modifier.padding(end = 12.dp)
             )
 
+            if (!searchMatchHint.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = searchMatchHint,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
+            }
+
             if (person.isPartiallyRepaid) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(
@@ -307,13 +324,14 @@ fun LoanCard(
     modifier: Modifier = Modifier
 ) {
     val semantic = LentLogColors.semantic
+    val formatMode = LentLogColors.numberFormatMode
     val isSettled = summary.status == LoanStatus.SETTLED
     val isOverdue = summary.status == LoanStatus.OVERDUE
 
     val primaryAmountText = if (isSettled) {
-        MoneyUtils.formatCurrency(summary.loan.amountMinor, currencySymbol)
+        MoneyUtils.formatCurrency(summary.loan.amountMinor, currencySymbol, formatMode = formatMode)
     } else {
-        MoneyUtils.formatCurrency(summary.remainingMinor, currencySymbol)
+        MoneyUtils.formatCurrency(summary.remainingMinor, currencySymbol, formatMode = formatMode)
     }
 
     val amountColor = when (summary.status) {
@@ -387,7 +405,7 @@ fun LoanCard(
                             )
                         } else if (summary.isPartiallyRepaid) {
                             Text(
-                                text = "of ${MoneyUtils.formatCurrency(summary.loan.amountMinor, currencySymbol)}",
+                                text = "of ${MoneyUtils.formatCurrency(summary.loan.amountMinor, currencySymbol, formatMode = formatMode)}",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFeatureSettings = "tnum"
                                 ),

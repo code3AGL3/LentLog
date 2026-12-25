@@ -6,6 +6,12 @@ import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 
+enum class NumberFormatMode(val label: String) {
+    AUTO("Auto"),
+    INDIAN("Indian"),
+    INTERNATIONAL("Intl")
+}
+
 /**
  * Safe currency helpers backed by integer minor units (e.g. paise / cents = 1/100 of major unit).
  * Avoids floating-point rounding bugs everywhere in storage, math, and display.
@@ -56,13 +62,14 @@ object MoneyUtils {
 
     /**
      * Formats integer minor units as a display currency string.
-     * Uses Indian digit grouping (e.g. ₹1,25,000) for ₹ and standard 3-digit grouping for others.
+     * Uses [formatMode] (default [NumberFormatMode.AUTO]: Indian grouping for ₹, international for others).
      * Hides ".00" decimals for whole amounts to keep the UI calm and scannable.
      */
     fun formatCurrency(
         amountMinor: Long,
         currencySymbol: String,
-        alwaysShowDecimals: Boolean = false
+        alwaysShowDecimals: Boolean = false,
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
     ): String {
         val isNegative = amountMinor < 0L
         val numberPart = formatAmount(
@@ -72,21 +79,23 @@ object MoneyUtils {
                 amountMinor
             },
             currencySymbol = currencySymbol,
-            alwaysShowDecimals = alwaysShowDecimals
+            alwaysShowDecimals = alwaysShowDecimals,
+            formatMode = formatMode
         )
         val sign = if (isNegative) "−" else ""
         return "$sign$currencySymbol$numberPart"
     }
 
     /**
-     * Formats integer minor units with locale-aware grouping (Indian for ₹, standard otherwise)
+     * Formats integer minor units with digit grouping according to [formatMode]
      * without prepending the currency symbol—useful for compact table columns whose headers
      * already display the symbol.
      */
     fun formatAmount(
         amountMinor: Long,
         currencySymbol: String,
-        alwaysShowDecimals: Boolean = false
+        alwaysShowDecimals: Boolean = false,
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
     ): String {
         val isNegative = amountMinor < 0L
         val absMinor = if (isNegative) {
@@ -98,7 +107,12 @@ object MoneyUtils {
         val majorPart = absMinor / MINOR_FACTOR
         val minorPart = absMinor % MINOR_FACTOR
 
-        val groupedMajor = if (currencySymbol == "₹") {
+        val useIndian = when (formatMode) {
+            NumberFormatMode.AUTO -> currencySymbol == "₹"
+            NumberFormatMode.INDIAN -> true
+            NumberFormatMode.INTERNATIONAL -> false
+        }
+        val groupedMajor = if (useIndian) {
             formatIndianGrouping(majorPart)
         } else {
             formatStandardGrouping(majorPart)

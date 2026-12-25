@@ -1,5 +1,6 @@
 package com.lentlog.app.ui.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -84,6 +85,7 @@ fun LoanEditorSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val formatMode = com.lentlog.app.ui.theme.LentLogColors.numberFormatMode
     val today = remember { DateUtils.todayEpochDay() }
     val directionLocked = editingLoan != null && existingReturnedMinor > 0L
 
@@ -288,6 +290,53 @@ fun LoanEditorSheet(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.lentlog.app.domain.DueDatePreset.entries.forEach { preset ->
+                        val targetDay = preset.applyTo(lentDateEpochDay)
+                        val selected = dueDateEpochDay == targetDay
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                dueDateEpochDay = targetDay
+                                dateError = null
+                            },
+                            label = {
+                                Text(
+                                    text = preset.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        )
+                    }
+                    if (dueDateEpochDay != null) {
+                        androidx.compose.material3.FilterChip(
+                            selected = false,
+                            onClick = {
+                                dueDateEpochDay = null
+                                dateError = null
+                            },
+                            label = {
+                                Text(
+                                    text = "Clear",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        )
+                    }
+                }
+
                 if (dateError != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -349,7 +398,11 @@ fun LoanEditorSheet(
                             valid = false
                         } else if (existingReturnedMinor > 0L && parsedAmount < existingReturnedMinor) {
                             amountError = "Cannot be less than ${
-                                MoneyUtils.formatCurrency(existingReturnedMinor, currencySymbol)
+                                MoneyUtils.formatCurrency(
+                                    existingReturnedMinor,
+                                    currencySymbol,
+                                    formatMode = formatMode
+                                )
                             } already repaid"
                             valid = false
                         }
