@@ -1,5 +1,7 @@
 package com.lentlog.app.ui.theme
 
+import android.app.UiModeManager
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -163,4 +165,31 @@ object LentLogColors {
 
     val isDark: Boolean
         @Composable get() = LocalIsDarkTheme.current
+}
+
+private const val THEME_SYNC_PREFS = "lentlog_theme_sync"
+private const val KEY_LAST_NIGHT_MODE = "last_night_mode"
+
+/**
+ * Syncs the Android 12+ application night mode so the splash screen matches the selected in-app
+ * theme. Calls [UiModeManager.setApplicationNightMode] only when the desired mode changes.
+ */
+fun syncNightMode(context: Context, themeMode: ThemeMode) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val nightMode = when (themeMode) {
+        ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+        ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+        ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+    }
+    try {
+        val prefs = context.getSharedPreferences(THEME_SYNC_PREFS, Context.MODE_PRIVATE)
+        val lastApplied = prefs.getInt(KEY_LAST_NIGHT_MODE, UiModeManager.MODE_NIGHT_AUTO)
+        if (lastApplied == nightMode) return
+
+        val uiModeManager = context.getSystemService(UiModeManager::class.java) ?: return
+        uiModeManager.setApplicationNightMode(nightMode)
+        prefs.edit().putInt(KEY_LAST_NIGHT_MODE, nightMode).apply()
+    } catch (_: Exception) {
+        // Safely ignore OEM/platform restrictions when syncing splash screen night mode.
+    }
 }

@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.5",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Uses a single permanent dark app icon so changing themes no longer disables launcher aliases."
+            ),
+            fixes = listOf(
+                "Removed dynamic launcher-icon switching so switching Light/Dark/System theme in Setup or Settings never drops LentLog from Recent Apps."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.4",
             releaseDate = "24 Dec 2026",
             newFeatures = listOf(

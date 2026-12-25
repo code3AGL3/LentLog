@@ -9,9 +9,9 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher_light"
+        android:icon="@mipmap/ic_launcher_dark"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_light_round"
+        android:roundIcon="@mipmap/ic_launcher_dark_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.LentLog">
 
@@ -19,35 +19,12 @@
             android:name=".MainActivity"
             android:configChanges="uiMode"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity-alias
-            android:name=".LauncherLight"
-            android:enabled="true"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_light"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_light_round"
-            android:targetActivity=".MainActivity">
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".LauncherDark"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_dark"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_dark_round"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        </activity>
 
         <provider
             android:name="androidx.core.content.FileProvider"

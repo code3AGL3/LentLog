@@ -101,7 +101,7 @@ import com.lentlog.app.ui.components.OverflowMenuAction
 import com.lentlog.app.ui.components.StatusBadge
 import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
-import com.lentlog.app.ui.theme.LauncherIconManager
+import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.theme.LentLogColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -302,7 +302,7 @@ fun PersonLedgerScreen(
                                                             currentYear = currentYear
                                                         )
                                                     }
-                                                    LauncherIconManager.suppressNextExternalLaunch()
+                                                    AppLockManager.suppressNextExternalLaunch()
                                                     try {
                                                         ShareCompat.IntentBuilder(context)
                                                             .setType("application/pdf")
@@ -311,11 +311,11 @@ fun PersonLedgerScreen(
                                                             .setChooserTitle("Share PDF statement")
                                                             .startChooser()
                                                     } catch (_: ActivityNotFoundException) {
-                                                        LauncherIconManager.clearSuppress()
+                                                        AppLockManager.clearSuppress()
                                                         snackbarHostState.showSnackbar("No app available to share PDF")
                                                     }
                                                 } catch (e: Exception) {
-                                                    LauncherIconManager.clearSuppress()
+                                                    AppLockManager.clearSuppress()
                                                     snackbarHostState.showSnackbar(
                                                         "Could not create PDF: ${e.message ?: "unknown error"}"
                                                     )
@@ -341,11 +341,11 @@ fun PersonLedgerScreen(
                                                 person.displayName,
                                                 LocalDate.ofEpochDay(uiState.todayEpochDay)
                                             )
-                                            LauncherIconManager.suppressNextExternalLaunch()
+                                            AppLockManager.suppressNextExternalLaunch()
                                             try {
                                                 savePdfLauncher.launch(filename)
                                             } catch (e: Exception) {
-                                                LauncherIconManager.clearSuppress()
+                                                AppLockManager.clearSuppress()
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar(
                                                         "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -377,15 +377,15 @@ fun PersonLedgerScreen(
                                                 putExtra(Intent.EXTRA_TEXT, shareText)
                                             }
                                             try {
-                                                LauncherIconManager.suppressNextExternalLaunch()
+                                                AppLockManager.suppressNextExternalLaunch()
                                                 context.startActivity(Intent.createChooser(sendIntent, "Share balance"))
                                             } catch (_: ActivityNotFoundException) {
-                                                LauncherIconManager.clearSuppress()
+                                                AppLockManager.clearSuppress()
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("No app available to share this summary")
                                                 }
                                             } catch (e: Exception) {
-                                                LauncherIconManager.clearSuppress()
+                                                AppLockManager.clearSuppress()
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar(
                                                         "Could not share summary: ${e.message ?: "unavailable"}"

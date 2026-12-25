@@ -120,7 +120,6 @@ fun LentLogNavGraph(
                     }
                 },
                 onSelectTheme = { mode ->
-                    com.lentlog.app.ui.theme.LauncherIconManager.requestIconSwap()
                     coroutineScope.launch {
                         container.settingsStore.setThemeMode(mode)
                     }

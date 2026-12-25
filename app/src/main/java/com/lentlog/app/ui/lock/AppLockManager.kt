@@ -10,7 +10,6 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.lentlog.app.ui.theme.LauncherIconManager
 
 enum class AuthAvailability {
     READY,
@@ -26,6 +25,30 @@ enum class RootScreen {
 }
 
 object AppLockManager {
+
+    @Volatile
+    private var suppressAppLock: Boolean = false
+
+    /**
+     * Suppresses App Lock from falsely re-locking on the next `onStop()` when an in-app flow
+     * opens an external system Activity or sheet (file picker, share sheet, permission prompt,
+     * or biometric prompt).
+     */
+    fun suppressNextExternalLaunch() {
+        suppressAppLock = true
+    }
+
+    /** Returns true and clears the flag if the current `onStop()` came from an in-app external launch. */
+    fun consumeSuppressAppLock(): Boolean {
+        val shouldSuppress = suppressAppLock
+        suppressAppLock = false
+        return shouldSuppress
+    }
+
+    /** Clears any leftover suppression flag (e.g., on `onResume()` or failed Activity launch). */
+    fun clearSuppress() {
+        suppressAppLock = false
+    }
 
     /**
      * Pure JVM root-destination resolver so cold-start gating never flashes Setup
@@ -108,7 +131,7 @@ object AppLockManager {
 
     /**
      * Prompts the user using Android's system biometric / device credential dialog.
-     * Suppresses external-launch icon swaps and false re-locks while the system sheet is active.
+     * Suppresses false re-locks while the system sheet is active.
      * Returns `true` if the prompt was launched, or `false` if skipped because the Activity
      * was finishing, destroyed, or had already saved instance state.
      */
@@ -126,12 +149,12 @@ object AppLockManager {
         val executor = ContextCompat.getMainExecutor(activity)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                LauncherIconManager.clearSuppress()
+                clearSuppress()
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                LauncherIconManager.clearSuppress()
+                clearSuppress()
                 val isUserCancel = errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
                     errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
                     errorCode == BiometricPrompt.ERROR_CANCELED
@@ -158,19 +181,19 @@ object AppLockManager {
             promptBuilder.setDeviceCredentialAllowed(true)
         }
 
-        LauncherIconManager.suppressNextExternalLaunch()
+        suppressNextExternalLaunch()
         return try {
             BiometricPrompt(activity, executor, callback).authenticate(promptBuilder.build())
             true
         } catch (e: Exception) {
-            LauncherIconManager.clearSuppress()
+            clearSuppress()
             onErrorOrCancel(e.message ?: "Unable to start authentication.")
             true
         }
     }
 
     /**
-     * Opens system biometric/security enrollment settings while suppressing icon swaps and app lock.
+     * Opens system biometric/security enrollment settings while suppressing false app lock on return.
      */
     fun openSecuritySettings(context: Context): Boolean {
         val enrollIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -185,7 +208,7 @@ object AppLockManager {
             Intent(Settings.ACTION_SECURITY_SETTINGS)
         }
 
-        LauncherIconManager.suppressNextExternalLaunch()
+        suppressNextExternalLaunch()
         return try {
             context.startActivity(enrollIntent)
             true
@@ -194,11 +217,11 @@ object AppLockManager {
                 context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 true
             } catch (_: Exception) {
-                LauncherIconManager.clearSuppress()
+                clearSuppress()
                 false
             }
         } catch (_: Exception) {
-            LauncherIconManager.clearSuppress()
+            clearSuppress()
             false
         }
     }

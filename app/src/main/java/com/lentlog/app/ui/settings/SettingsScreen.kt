@@ -80,7 +80,6 @@ import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.ui.components.LentLogLogo
 import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.lock.AuthAvailability
-import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogColors
 import com.lentlog.app.worker.NotificationHelper
 import kotlinx.coroutines.launch
@@ -475,13 +474,13 @@ fun SettingsScreen(
                                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     !NotificationHelper.hasNotificationPermission(context)
                                 ) {
-                                    LauncherIconManager.suppressNextExternalLaunch()
+                                    AppLockManager.suppressNextExternalLaunch()
                                     try {
                                         notificationPermissionLauncher.launch(
                                             Manifest.permission.POST_NOTIFICATIONS
                                         )
                                     } catch (e: Exception) {
-                                        LauncherIconManager.clearSuppress()
+                                        AppLockManager.clearSuppress()
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar(
                                                 "Could not request notification permission: ${e.message ?: "unavailable"}"
@@ -513,11 +512,11 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                LauncherIconManager.suppressNextExternalLaunch()
+                                AppLockManager.suppressNextExternalLaunch()
                                 try {
                                     exportJsonLauncher.launch("lentlog-backup-$dateTag.json")
                                 } catch (e: Exception) {
-                                    LauncherIconManager.clearSuppress()
+                                    AppLockManager.clearSuppress()
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
                                             "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -547,11 +546,11 @@ fun SettingsScreen(
 
                         OutlinedButton(
                             onClick = {
-                                LauncherIconManager.suppressNextExternalLaunch()
+                                AppLockManager.suppressNextExternalLaunch()
                                 try {
                                     exportCsvLauncher.launch("lentlog-backup-$dateTag.csv")
                                 } catch (e: Exception) {
-                                    LauncherIconManager.clearSuppress()
+                                    AppLockManager.clearSuppress()
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
                                             "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -584,13 +583,13 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            LauncherIconManager.suppressNextExternalLaunch()
+                            AppLockManager.suppressNextExternalLaunch()
                             try {
                                 importLauncher.launch(
                                     arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
                                 )
                             } catch (e: Exception) {
-                                LauncherIconManager.clearSuppress()
+                                AppLockManager.clearSuppress()
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
                                         "Could not open file picker: ${e.message ?: "unavailable"}"

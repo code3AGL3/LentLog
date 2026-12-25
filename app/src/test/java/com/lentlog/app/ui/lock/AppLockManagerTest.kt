@@ -1,6 +1,6 @@
 package com.lentlog.app.ui.lock
 
-import com.lentlog.app.ui.theme.LauncherIconManager
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,7 +73,7 @@ class AppLockManagerTest {
     }
 
     @Test
-    fun externalLaunchSuppressionPreventsBothIconSwapAndFalseRelock() {
+    fun externalLaunchSuppressionPreventsFalseRelock() {
         assertFalse(
             AppLockManager.shouldLockOnForeground(
                 appLockEnabled = true,
@@ -84,17 +84,14 @@ class AppLockManagerTest {
             )
         )
 
-        LauncherIconManager.clearSuppress()
-        LauncherIconManager.suppressNextExternalLaunch()
-        assertTrue(LauncherIconManager.consumeSuppressIconSwap())
-        assertTrue(LauncherIconManager.consumeSuppressAppLock())
-        assertFalse(LauncherIconManager.consumeSuppressIconSwap())
-        assertFalse(LauncherIconManager.consumeSuppressAppLock())
+        AppLockManager.clearSuppress()
+        AppLockManager.suppressNextExternalLaunch()
+        assertTrue(AppLockManager.consumeSuppressAppLock())
+        assertFalse(AppLockManager.consumeSuppressAppLock())
 
-        LauncherIconManager.suppressNextExternalLaunch()
-        LauncherIconManager.clearSuppress()
-        assertFalse(LauncherIconManager.consumeSuppressIconSwap())
-        assertFalse(LauncherIconManager.consumeSuppressAppLock())
+        AppLockManager.suppressNextExternalLaunch()
+        AppLockManager.clearSuppress()
+        assertFalse(AppLockManager.consumeSuppressAppLock())
     }
 
     @Test
@@ -120,7 +117,7 @@ class AppLockManagerTest {
     @Test
     fun resolveRootScreenFollowsColdStartLockSetupAndHomeOrder() {
         // Before DataStore's first emission -> never flash Setup or Home
-        org.junit.Assert.assertEquals(
+        assertEquals(
             RootScreen.LOADING,
             AppLockManager.resolveRootScreen(
                 settingsLoaded = false,
@@ -131,7 +128,7 @@ class AppLockManagerTest {
         )
 
         // Fresh install after DataStore emits -> Setup
-        org.junit.Assert.assertEquals(
+        assertEquals(
             RootScreen.SETUP,
             AppLockManager.resolveRootScreen(
                 settingsLoaded = true,
@@ -142,7 +139,7 @@ class AppLockManagerTest {
         )
 
         // After finishing setup and locking/unlocking -> ALWAYS Home, never back to Setup
-        org.junit.Assert.assertEquals(
+        assertEquals(
             RootScreen.LOCK,
             AppLockManager.resolveRootScreen(
                 settingsLoaded = true,
@@ -151,7 +148,7 @@ class AppLockManagerTest {
                 isLocked = true
             )
         )
-        org.junit.Assert.assertEquals(
+        assertEquals(
             RootScreen.HOME,
             AppLockManager.resolveRootScreen(
                 settingsLoaded = true,
@@ -160,59 +157,5 @@ class AppLockManagerTest {
                 isLocked = false
             )
         )
-    }
-
-    @Test
-    fun launcherAliasSwapOnlyRunsWhenExplicitAndDifferent() {
-        val stateDefault = 0
-        val stateEnabled = 1
-        val stateDisabled = 2
-
-        // Manifest default: LauncherLight = DEFAULT (enabled), LauncherDark = DEFAULT (disabled)
-        assertFalse(
-            LauncherIconManager.shouldSwapLauncherAlias(
-                isDark = false,
-                lightState = stateDefault,
-                darkState = stateDefault,
-                stateEnabled = stateEnabled,
-                stateDefault = stateDefault
-            )
-        )
-        assertTrue(
-            LauncherIconManager.shouldSwapLauncherAlias(
-                isDark = true,
-                lightState = stateDefault,
-                darkState = stateDefault,
-                stateEnabled = stateEnabled,
-                stateDefault = stateDefault
-            )
-        )
-
-        // Already dark: LauncherLight = DISABLED, LauncherDark = ENABLED
-        assertFalse(
-            LauncherIconManager.shouldSwapLauncherAlias(
-                isDark = true,
-                lightState = stateDisabled,
-                darkState = stateEnabled,
-                stateEnabled = stateEnabled,
-                stateDefault = stateDefault
-            )
-        )
-        assertTrue(
-            LauncherIconManager.shouldSwapLauncherAlias(
-                isDark = false,
-                lightState = stateDisabled,
-                darkState = stateEnabled,
-                stateEnabled = stateEnabled,
-                stateDefault = stateDefault
-            )
-        )
-
-        // Explicit request flag is false by default and consumed once
-        LauncherIconManager.consumeIconSwapRequested()
-        assertFalse(LauncherIconManager.consumeIconSwapRequested())
-        LauncherIconManager.requestIconSwap()
-        assertTrue(LauncherIconManager.consumeIconSwapRequested())
-        assertFalse(LauncherIconManager.consumeIconSwapRequested())
     }
 }

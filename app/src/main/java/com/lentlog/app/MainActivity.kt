@@ -42,14 +42,11 @@ import com.lentlog.app.ui.lock.AppLockScreen
 import com.lentlog.app.ui.lock.LocalAppLockEnabled
 import com.lentlog.app.ui.lock.RootScreen
 import com.lentlog.app.ui.navigation.LentLogNavGraph
-import com.lentlog.app.ui.theme.LauncherIconManager
 import com.lentlog.app.ui.theme.LentLogTheme
+import com.lentlog.app.ui.theme.syncNightMode
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
-    // Remember the latest resolved theme so onStop() only flips launcher aliases after the user leaves.
-    private var pendingDarkIcon: Boolean? = null
-
     private var latestSettings: UserSettings? = null
     private var isLocked by mutableStateOf(false)
     private var lockErrorMessage by mutableStateOf<String?>(null)
@@ -76,7 +73,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.4"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.5"
 
         val container = (application as LentLogApp).container
 
@@ -134,14 +131,13 @@ class MainActivity : FragmentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            pendingDarkIcon = isDark
 
             LaunchedEffect(isDark) {
                 updatePrivacyOverlayTheme(isDark)
             }
 
             LaunchedEffect(settings.themeMode) {
-                LauncherIconManager.syncNightMode(this@MainActivity, settings.themeMode)
+                syncNightMode(this@MainActivity, settings.themeMode)
             }
 
             LaunchedEffect(isDark) {
@@ -254,7 +250,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        LauncherIconManager.clearSuppress()
+        AppLockManager.clearSuppress()
         hasWindowFocusState = hasWindowFocus()
         if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
             scheduleAutoUnlockPrompt()
@@ -264,16 +260,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        val suppressIcon = LauncherIconManager.consumeSuppressIconSwap()
-        val suppressLock = LauncherIconManager.consumeSuppressAppLock()
+        val suppressLock = AppLockManager.consumeSuppressAppLock()
         if (!isChangingConfigurations) {
-            // Only swap launcher aliases when the user explicitly changed theme so fresh installs
-            // on dark-mode Samsung One UI devices don't disable their active launcher alias.
-            if (!suppressIcon && LauncherIconManager.consumeIconSwapRequested()) {
-                pendingDarkIcon?.let { isDark ->
-                    LauncherIconManager.applyLauncherIcon(this, isDark)
-                }
-            }
             lastStopWasSuppressed = suppressLock
             backgroundedAtElapsedMillis = if (suppressLock) null else SystemClock.elapsedRealtime()
         }

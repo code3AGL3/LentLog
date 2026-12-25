@@ -63,7 +63,6 @@ class SettingsViewModel(
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        com.lentlog.app.ui.theme.LauncherIconManager.requestIconSwap()
         viewModelScope.launch {
             settingsStore.setThemeMode(mode)
         }
