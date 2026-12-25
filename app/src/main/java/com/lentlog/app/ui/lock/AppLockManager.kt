@@ -128,6 +128,26 @@ object AppLockManager {
         !blurInRecentsEnabled
 
     /**
+     * Keeps the main NavHost mounted across App Lock transitions once setup is complete so
+     * unlocking restores the exact screen, scroll state, and back stack instead of resetting to Home.
+     */
+    fun shouldMountMainNavHost(
+        settingsLoaded: Boolean,
+        hasCompletedSetup: Boolean,
+        rootScreen: RootScreen
+    ): Boolean {
+        if (!settingsLoaded || rootScreen == RootScreen.LOADING) return false
+        return hasCompletedSetup || rootScreen == RootScreen.SETUP || rootScreen == RootScreen.HOME
+    }
+
+    /**
+     * Ensures the automatic What's New modal only appears when unlocked on Home
+     * (never over App Lock or during Setup).
+     */
+    fun shouldAllowWhatsNewModal(rootScreen: RootScreen): Boolean =
+        rootScreen == RootScreen.HOME
+
+    /**
      * Pure JVM helper deciding whether `isWindowObscured` may be cleared.
      * Clears only when the window has focus while resumed and no Back-exit transition is active.
      */

@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +30,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -42,7 +48,7 @@ import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.ui.changelog.ChangelogData
 import com.lentlog.app.ui.lock.AppLockManager
-import com.lentlog.app.ui.lock.AppLockScreen
+import com.lentlog.app.ui.lock.AppLockOverlayDialog
 import com.lentlog.app.ui.lock.LocalAppLockEnabled
 import com.lentlog.app.ui.lock.RootScreen
 import com.lentlog.app.ui.navigation.LentLogNavGraph
@@ -85,7 +91,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.4"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.5"
 
         val container = (application as LentLogApp).container
 
@@ -186,7 +192,7 @@ class MainActivity : FragmentActivity() {
 
             val showWhatsNewOnHome = !whatsNewDismissed &&
                 !launchedInSetupSession &&
-                rootScreen == RootScreen.HOME &&
+                AppLockManager.shouldAllowWhatsNewModal(rootScreen) &&
                 ChangelogData.shouldShowWhatsNew(
                     hasCompletedSetup = settings.hasCompletedSetup,
                     currentVersionCode = appVersionCode,
@@ -196,6 +202,13 @@ class MainActivity : FragmentActivity() {
                     lastSeenChangelogVersion = settings.lastSeenChangelogVersion
                 )
 
+            val shouldMountNavHost = AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = settings.hasCompletedSetup,
+                rootScreen = rootScreen
+            )
+            val isLockOverlayVisible = rootScreen == RootScreen.LOCK
+
             val blurUnlockedContent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 AppLockManager.shouldBlurUnlockedContent(
                     appLockEnabled = settings.appLockEnabled,
@@ -203,6 +216,15 @@ class MainActivity : FragmentActivity() {
                     isWindowObscured = isWindowObscured,
                     blurInRecentsEnabled = settings.blurInRecents
                 )
+
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+            LaunchedEffect(isLockOverlayVisible) {
+                if (isLockOverlayVisible) {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+            }
 
             LentLogTheme(
                 themeMode = settings.themeMode,
@@ -212,31 +234,28 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalAppLockEnabled provides settings.appLockEnabled
                 ) {
-                    when (rootScreen) {
-                        RootScreen.LOADING -> {
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                        RootScreen.LOCK -> {
-                            BackHandler {
-                                moveTaskToBack(true)
-                            }
-                            AppLockScreen(
-                                errorMessage = lockErrorMessage,
-                                onUnlockClick = { triggerUnlockPrompt() }
-                            )
-                        }
-                        RootScreen.SETUP, RootScreen.HOME -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (shouldMountNavHost) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .then(
                                         if (blurUnlockedContent) Modifier.blur(24.dp) else Modifier
                                     )
+                                    .then(
+                                        if (isLockOverlayVisible) {
+                                            Modifier
+                                                .clearAndSetSemantics {}
+                                                .focusProperties { canFocus = false }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 LentLogNavGraph(
                                     container = container,
                                     currentSettings = settings,
-                                    startInSetup = rootScreen == RootScreen.SETUP,
+                                    startInSetup = !settings.hasCompletedSetup,
                                     currentVersionCode = appVersionCode,
                                     currentVersionName = appVersionName,
                                     whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
@@ -253,6 +272,31 @@ class MainActivity : FragmentActivity() {
                                     onBackFromHome = { moveTaskToBackWithBlur() }
                                 )
                             }
+                        }
+
+                        if (isLockOverlayVisible) {
+                            // Opaque instant cover inside the Activity window prevents any 1-frame flash
+                            // before the fullscreen Dialog window attaches, and intercepts touches/Back.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                            )
+                            BackHandler {
+                                moveTaskToBack(true)
+                            }
+                            AppLockOverlayDialog(
+                                errorMessage = lockErrorMessage,
+                                onUnlockClick = { triggerUnlockPrompt() },
+                                onBackPressed = { moveTaskToBack(true) }
+                            )
                         }
                     }
                 }

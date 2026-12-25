@@ -1,5 +1,9 @@
 package com.lentlog.app.ui.lock
 
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,16 +28,68 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.ui.components.LentLogLogo
 import com.lentlog.app.ui.theme.LentLogColors
 import com.lentlog.app.ui.theme.LentLogTheme
+
+/**
+ * Full-screen, zero-animation Dialog wrapper for [AppLockScreen] so it always Z-orders strictly
+ * above any open `ModalBottomSheet`, `AlertDialog`, or `DatePickerDialog` window that was left
+ * open underneath in `LentLogNavGraph`, while consuming all touches and Back presses.
+ */
+@Composable
+fun AppLockOverlayDialog(
+    errorMessage: String? = null,
+    onUnlockClick: () -> Unit,
+    onBackPressed: () -> Unit
+) {
+    val isDark = LentLogColors.isDark
+    Dialog(
+        onDismissRequest = onBackPressed,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            dialogWindow.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            dialogWindow.setDimAmount(0f)
+            dialogWindow.setWindowAnimations(0)
+            dialogWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+            WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
+        }
+        BackHandler(onBack = onBackPressed)
+        AppLockScreen(
+            errorMessage = errorMessage,
+            onUnlockClick = onUnlockClick
+        )
+    }
+}
 
 @Composable
 fun AppLockScreen(
@@ -42,7 +98,15 @@ fun AppLockScreen(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
         color = MaterialTheme.colorScheme.background
     ) {
         Column(

@@ -13,6 +13,15 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.5",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(),
+            fixes = listOf(
+                "Fixed App Lock returning to Home instead of the last open screen (ledger, settings, etc.) after unlocking.",
+                "Isolated the lock overlay above any open bottom sheet or dialog, hid the soft keyboard when locking, and kept Back presses exiting safely to the launcher."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.7-test.4",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

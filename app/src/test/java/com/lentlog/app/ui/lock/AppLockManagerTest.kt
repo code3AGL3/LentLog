@@ -190,4 +190,60 @@ class AppLockManagerTest {
             )
         )
     }
+
+    @Test
+    fun shouldMountMainNavHostStaysMountedWhileLockedAfterSetup() {
+        assertFalse(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = false,
+                hasCompletedSetup = true,
+                rootScreen = RootScreen.LOCK
+            )
+        )
+        assertFalse(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = true,
+                rootScreen = RootScreen.LOADING
+            )
+        )
+        // Completed setup + locked -> KEEP NavHost mounted to preserve screen/back stack
+        assertTrue(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = true,
+                rootScreen = RootScreen.LOCK
+            )
+        )
+        assertTrue(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = true,
+                rootScreen = RootScreen.HOME
+            )
+        )
+        // Before setup completes -> mount only for Setup/Home, never while locked
+        assertTrue(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = false,
+                rootScreen = RootScreen.SETUP
+            )
+        )
+        assertFalse(
+            AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = false,
+                rootScreen = RootScreen.LOCK
+            )
+        )
+    }
+
+    @Test
+    fun shouldAllowWhatsNewModalOnlyWhenUnlockedOnHome() {
+        assertFalse(AppLockManager.shouldAllowWhatsNewModal(RootScreen.LOADING))
+        assertFalse(AppLockManager.shouldAllowWhatsNewModal(RootScreen.LOCK))
+        assertFalse(AppLockManager.shouldAllowWhatsNewModal(RootScreen.SETUP))
+        assertTrue(AppLockManager.shouldAllowWhatsNewModal(RootScreen.HOME))
+    }
 }
