@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,9 +76,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.lentlog.app.data.logs.ErrorLogManager
 import com.lentlog.app.data.preferences.APP_LOCK_TIMEOUT_OPTIONS
 import com.lentlog.app.data.preferences.SUPPORTED_CURRENCIES
 import com.lentlog.app.data.preferences.ThemeMode
+import com.lentlog.app.domain.MoneyUtils
+import com.lentlog.app.domain.NumberFormatMode
 import com.lentlog.app.ui.components.LentLogLogo
 import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.lock.AuthAvailability
@@ -100,9 +105,13 @@ fun SettingsScreen(
     onConfirmImport: (replaceExisting: Boolean) -> Unit,
     onDismissImport: () -> Unit,
     onStatusMessageShown: () -> Unit,
+    onSelectNumberFormat: (NumberFormatMode) -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onSelectAppLockTimeout: (Int) -> Unit = {},
+    onToggleBlurInRecents: (Boolean) -> Unit = {},
     onOpenChangelog: () -> Unit = {},
+    onOpenErrorLogs: () -> Unit = {},
+    errorLogCount: Int = 0,
     onReplaySetup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -273,6 +282,47 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Number format",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val previewText = MoneyUtils.formatCurrency(
+                        amountMinor = 125_000_00L,
+                        currencySymbol = uiState.settings.currencySymbol,
+                        formatMode = uiState.settings.numberFormatMode
+                    )
+                    Text(
+                        text = "Preview: $previewText",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        NumberFormatMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = uiState.settings.numberFormatMode == mode,
+                                onClick = { onSelectNumberFormat(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = NumberFormatMode.entries.size
+                                ),
+                                label = {
+                                    Text(
+                                        text = mode.label,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -437,6 +487,39 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hide in Recents",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Hide balances in Recent Apps (keeps normal & long screenshots allowed)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = uiState.settings.blurInRecents,
+                            onCheckedChange = onToggleBlurInRecents
+                        )
+                    }
                 }
             }
 
@@ -481,6 +564,7 @@ fun SettingsScreen(
                                         )
                                     } catch (e: Exception) {
                                         AppLockManager.clearSuppress()
+                                        ErrorLogManager.recordNonFatal(context, "Notification permission", e)
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar(
                                                 "Could not request notification permission: ${e.message ?: "unavailable"}"
@@ -517,6 +601,7 @@ fun SettingsScreen(
                                     exportJsonLauncher.launch("lentlog-backup-$dateTag.json")
                                 } catch (e: Exception) {
                                     AppLockManager.clearSuppress()
+                                    ErrorLogManager.recordNonFatal(context, "Backup export", e)
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
                                             "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -551,6 +636,7 @@ fun SettingsScreen(
                                     exportCsvLauncher.launch("lentlog-backup-$dateTag.csv")
                                 } catch (e: Exception) {
                                     AppLockManager.clearSuppress()
+                                    ErrorLogManager.recordNonFatal(context, "Backup export", e)
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar(
                                             "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -590,6 +676,7 @@ fun SettingsScreen(
                                 )
                             } catch (e: Exception) {
                                 AppLockManager.clearSuppress()
+                                ErrorLogManager.recordNonFatal(context, "Backup import", e)
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
                                         "Could not open file picker: ${e.message ?: "unavailable"}"
@@ -709,6 +796,54 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = "Version history and recent improvements",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            item(key = "error_logs") {
+                Surface(
+                    onClick = onOpenErrorLogs,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 1.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BugReport,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Error logs",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (errorLogCount <= 0) {
+                                    "No errors recorded"
+                                } else {
+                                    "$errorLogCount logged on this device"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

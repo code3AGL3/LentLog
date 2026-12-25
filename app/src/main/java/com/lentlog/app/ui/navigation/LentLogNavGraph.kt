@@ -43,6 +43,7 @@ private object Routes {
     const val LEDGER = "ledger/{personKeyEncoded}"
     const val SETTINGS = "settings"
     const val CHANGELOG = "changelog"
+    const val ERROR_LOGS = "error_logs"
 
     fun ledgerRoute(personKey: String): String {
         val encoded = Base64.encodeToString(
@@ -237,21 +238,45 @@ fun LentLogNavGraph(
                 factory = SettingsViewModel.Factory(
                     settingsStore = container.settingsStore,
                     repository = container.loanRepository,
-                    reminderScheduler = container.reminderScheduler
+                    reminderScheduler = container.reminderScheduler,
+                    onLogError = { source, err ->
+                        com.lentlog.app.data.logs.ErrorLogManager.recordNonFatal(
+                            context.applicationContext,
+                            source,
+                            err
+                        )
+                    }
                 )
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val errorLogCountState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableIntStateOf(
+                    com.lentlog.app.data.logs.ErrorLogManager.getLogCount(context)
+                )
+            }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        errorLogCountState.intValue = com.lentlog.app.data.logs.ErrorLogManager.getLogCount(context)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             SettingsScreen(
                 uiState = uiState,
                 onNavigateBack = { navController.popBackStack() },
                 onSelectCurrency = viewModel::setCurrencySymbol,
+                onSelectNumberFormat = viewModel::setNumberFormatMode,
                 onSelectTheme = viewModel::setThemeMode,
                 onToggleDynamicColor = viewModel::setDynamicColor,
                 onToggleReminders = viewModel::setRemindersEnabled,
                 onNotificationPermissionDenied = viewModel::notifyPermissionDenied,
                 onToggleAppLock = viewModel::setAppLockEnabled,
                 onSelectAppLockTimeout = viewModel::setAppLockTimeoutSeconds,
+                onToggleBlurInRecents = viewModel::setBlurInRecents,
                 onExportBackup = { format, uri ->
                     viewModel.exportBackup(context.contentResolver, uri, format)
                 },
@@ -266,6 +291,12 @@ fun LentLogNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onOpenErrorLogs = {
+                    navController.navigate(Routes.ERROR_LOGS) {
+                        launchSingleTop = true
+                    }
+                },
+                errorLogCount = errorLogCountState.intValue,
                 onReplaySetup = {
                     navController.navigate(Routes.SETUP) {
                         launchSingleTop = true
@@ -284,6 +315,12 @@ fun LentLogNavGraph(
                         }
                     }
                 }
+            )
+        }
+
+        composable(Routes.ERROR_LOGS) {
+            com.lentlog.app.ui.logs.ErrorLogsScreen(
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }

@@ -92,6 +92,7 @@ fun RecordRepaymentSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val formatMode = com.lentlog.app.ui.theme.LentLogColors.numberFormatMode
     val today = remember { DateUtils.todayEpochDay() }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -184,6 +185,7 @@ internal fun RecordRepaymentSheetContent(
     modifier: Modifier = Modifier
 ) {
     val isEditing = editingRepayment != null
+    val formatMode = com.lentlog.app.ui.theme.LentLogColors.numberFormatMode
 
     val allUnpaidOrdered = remember(unpaidEntries) {
         unpaidEntries
@@ -337,7 +339,7 @@ internal fun RecordRepaymentSheetContent(
                     if (isEditing && editingLoanSummary != null) {
                         append(" · ${DateUtils.formatEpochDay(editingLoanSummary.loan.lentDateEpochDay)} entry")
                     }
-                    append(" · up to ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol)}")
+                    append(" · up to ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol, formatMode = formatMode)}")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -398,7 +400,7 @@ internal fun RecordRepaymentSheetContent(
                     orderedUnpaid.forEach { entry ->
                         val selected = selectedTargetId == entry.loan.id
                         val dateLabel = DateUtils.formatEpochDay(entry.loan.lentDateEpochDay)
-                        val amountLabel = MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
+                        val amountLabel = MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol, formatMode = formatMode)
                         FilterChip(
                             selected = selected,
                             onClick = {
@@ -493,7 +495,7 @@ internal fun RecordRepaymentSheetContent(
                         val dateLabel = entryById[allocation.loanId]?.loan?.lentDateEpochDay
                             ?.let { DateUtils.formatEpochDay(it) }
                             ?: "entry"
-                        "${MoneyUtils.formatCurrency(allocation.amountMinor, currencySymbol)} → $dateLabel"
+                        "${MoneyUtils.formatCurrency(allocation.amountMinor, currencySymbol, formatMode = formatMode)} → $dateLabel"
                     }
                     Text(
                         text = "Split: $summaryLine",
@@ -524,7 +526,7 @@ internal fun RecordRepaymentSheetContent(
                         },
                         label = {
                             Text(
-                                text = "Full ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol)}",
+                                text = "Full ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol, formatMode = formatMode)}",
                                 maxLines = 1
                             )
                         }
@@ -538,7 +540,7 @@ internal fun RecordRepaymentSheetContent(
                             },
                             label = {
                                 Text(
-                                    text = "Half ${MoneyUtils.formatCurrency(half, currencySymbol)}",
+                                    text = "Half ${MoneyUtils.formatCurrency(half, currencySymbol, formatMode = formatMode)}",
                                     maxLines = 1
                                 )
                             }
@@ -625,7 +627,7 @@ internal fun RecordRepaymentSheetContent(
                     when {
                         parsed == null -> amountError = "Enter a valid positive amount"
                         parsed > maxAllowedMinor -> amountError =
-                            "Cannot exceed ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol)}"
+                            "Cannot exceed ${MoneyUtils.formatCurrency(maxAllowedMinor, currencySymbol, formatMode = formatMode)}"
                         isAutoSplit -> {
                             val allocations = LoanCalculations.allocateOldestFirst(
                                 entries = orderedUnpaid,

@@ -16,6 +16,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.lentlog.app.data.preferences.ThemeMode
+import com.lentlog.app.domain.NumberFormatMode
 
 @Immutable
 data class SemanticColors(
@@ -65,6 +66,7 @@ private val DarkSemanticColors = SemanticColors(
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
+val LocalNumberFormatMode = staticCompositionLocalOf { NumberFormatMode.AUTO }
 
 private val LightColorScheme = lightColorScheme(
     primary = NeutralLightPrimary,
@@ -128,6 +130,7 @@ private val DarkColorScheme = darkColorScheme(
 fun LentLogTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
+    numberFormatMode: NumberFormatMode = NumberFormatMode.AUTO,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -149,7 +152,8 @@ fun LentLogTheme(
 
     CompositionLocalProvider(
         LocalSemanticColors provides semanticColors,
-        LocalIsDarkTheme provides darkTheme
+        LocalIsDarkTheme provides darkTheme,
+        LocalNumberFormatMode provides numberFormatMode
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -165,6 +169,9 @@ object LentLogColors {
 
     val isDark: Boolean
         @Composable get() = LocalIsDarkTheme.current
+
+    val numberFormatMode: NumberFormatMode
+        @Composable get() = LocalNumberFormatMode.current
 }
 
 private const val THEME_SYNC_PREFS = "lentlog_theme_sync"

@@ -10,6 +10,7 @@ import com.lentlog.app.data.backup.BackupSerializer
 import com.lentlog.app.data.preferences.SettingsStore
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.data.repository.LoanRepository
+import com.lentlog.app.domain.NumberFormatMode
 import com.lentlog.app.worker.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,8 @@ enum class ExportFormat {
 class SettingsViewModel(
     private val settingsStore: SettingsStore,
     private val repository: LoanRepository,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val onLogError: (source: String, throwable: Throwable) -> Unit = { _, _ -> }
 ) : ViewModel() {
 
     private val statusMessage = MutableStateFlow<String?>(null)
@@ -62,6 +64,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setNumberFormatMode(mode: NumberFormatMode) {
+        viewModelScope.launch {
+            settingsStore.setNumberFormatMode(mode)
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             settingsStore.setThemeMode(mode)
@@ -90,15 +98,26 @@ class SettingsViewModel(
         }
     }
 
+    fun setBlurInRecents(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setBlurInRecents(enabled)
+        }
+    }
+
     fun setRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setRemindersEnabled(enabled)
-            if (enabled) {
-                reminderScheduler.scheduleDailyReminder()
-                showStatus("Daily due-date reminders enabled (9:00 AM).", error = false)
-            } else {
-                reminderScheduler.cancelDailyReminder()
-                showStatus("Due-date reminders turned off.", error = false)
+            try {
+                if (enabled) {
+                    reminderScheduler.scheduleDailyReminder()
+                    showStatus("Daily due-date reminders enabled (9:00 AM).", error = false)
+                } else {
+                    reminderScheduler.cancelDailyReminder()
+                    showStatus("Due-date reminders turned off.", error = false)
+                }
+            } catch (e: Exception) {
+                onLogError("Reminder schedule", e)
+                showStatus("Could not update reminders: ${e.message ?: "unknown error"}", error = true)
             }
         }
     }
@@ -106,7 +125,7 @@ class SettingsViewModel(
     fun notifyPermissionDenied() {
         viewModelScope.launch {
             settingsStore.setRemindersEnabled(false)
-            reminderScheduler.cancelDailyReminder()
+            runCatching { reminderScheduler.cancelDailyReminder() }
             showStatus("Notification permission is required for reminders.", error = true)
         }
     }
@@ -131,6 +150,7 @@ class SettingsViewModel(
                 val label = if (format == ExportFormat.JSON) "JSON" else "CSV"
                 showStatus("Exported ${items.size} loan(s) as $label.", error = false)
             } catch (e: Exception) {
+                onLogError("Backup export", e)
                 showStatus("Export failed: ${e.message ?: "unknown error"}", error = true)
             } finally {
                 isBusy.value = false
@@ -152,6 +172,7 @@ class SettingsViewModel(
                     is BackupParseResult.Error -> showStatus(result.message, error = true)
                 }
             } catch (e: Exception) {
+                onLogError("Backup import", e)
                 showStatus("Import failed: ${e.message ?: "unknown error"}", error = true)
             } finally {
                 isBusy.value = false
@@ -172,6 +193,7 @@ class SettingsViewModel(
                     error = false
                 )
             } catch (e: Exception) {
+                onLogError("Backup restore", e)
                 showStatus("Restore failed: ${e.message ?: "unknown error"}", error = true)
             } finally {
                 isBusy.value = false
@@ -196,11 +218,12 @@ class SettingsViewModel(
     class Factory(
         private val settingsStore: SettingsStore,
         private val repository: LoanRepository,
-        private val reminderScheduler: ReminderScheduler
+        private val reminderScheduler: ReminderScheduler,
+        private val onLogError: (source: String, throwable: Throwable) -> Unit = { _, _ -> }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(settingsStore, repository, reminderScheduler) as T
+            return SettingsViewModel(settingsStore, repository, reminderScheduler, onLogError) as T
         }
     }
 }

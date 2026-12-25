@@ -182,7 +182,7 @@ fun HomeScreen(
                         onValueChange = onSearchQueryChange,
                         placeholder = {
                             Text(
-                                text = "Search by name",
+                                text = "Search name, remark, or amount",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
@@ -318,6 +318,7 @@ fun HomeScreen(
                         person = person,
                         currencySymbol = uiState.currencySymbol,
                         todayEpochDay = uiState.todayEpochDay,
+                        searchMatchHint = uiState.searchMatchHints[person.personKey],
                         onClick = { onOpenPersonLedger(person.personKey) },
                         onAddLoanForPerson = {
                             prefillPersonName = person.displayName
@@ -397,6 +398,7 @@ private fun DashboardSummaryCard(
     onOverdueClick: () -> Unit
 ) {
     val semantic = LentLogColors.semantic
+    val formatMode = LentLogColors.numberFormatMode
     val net = totals.netBalanceMinor
     val netSubtitle = when {
         net > 0L -> "You're owed"
@@ -431,7 +433,7 @@ private fun DashboardSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = MoneyUtils.formatCurrency(kotlin.math.abs(net), currencySymbol),
+                    text = MoneyUtils.formatCurrency(kotlin.math.abs(net), currencySymbol, formatMode = formatMode),
                     style = MaterialTheme.typography.displaySmall,
                     color = netColor
                 )
@@ -465,7 +467,7 @@ private fun DashboardSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(totals.toReceiveMinor, currencySymbol),
+                        text = MoneyUtils.formatCurrency(totals.toReceiveMinor, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -492,7 +494,7 @@ private fun DashboardSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(totals.toPayMinor, currencySymbol),
+                        text = MoneyUtils.formatCurrency(totals.toPayMinor, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"

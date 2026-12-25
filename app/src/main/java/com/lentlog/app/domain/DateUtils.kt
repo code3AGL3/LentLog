@@ -74,3 +74,21 @@ object DateUtils {
         }
     }
 }
+
+enum class DueDatePreset(val label: String) {
+    PLUS_7_DAYS("+7d"),
+    PLUS_15_DAYS("+15d"),
+    PLUS_30_DAYS("+30d"),
+    PLUS_1_MONTH("+1 month");
+
+    /** Computes the resulting epoch day relative to [baseEpochDay] (handles month-end & leap years). */
+    fun applyTo(baseEpochDay: Long): Long {
+        val base = LocalDate.ofEpochDay(baseEpochDay)
+        return when (this) {
+            PLUS_7_DAYS -> base.plusDays(7).toEpochDay()
+            PLUS_15_DAYS -> base.plusDays(15).toEpochDay()
+            PLUS_30_DAYS -> base.plusDays(30).toEpochDay()
+            PLUS_1_MONTH -> base.plusMonths(1).toEpochDay()
+        }
+    }
+}

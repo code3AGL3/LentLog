@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +30,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -42,7 +48,7 @@ import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.ui.changelog.ChangelogData
 import com.lentlog.app.ui.lock.AppLockManager
-import com.lentlog.app.ui.lock.AppLockScreen
+import com.lentlog.app.ui.lock.AppLockOverlayDialog
 import com.lentlog.app.ui.lock.LocalAppLockEnabled
 import com.lentlog.app.ui.lock.RootScreen
 import com.lentlog.app.ui.navigation.LentLogNavGraph
@@ -52,6 +58,9 @@ import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private var latestSettings: UserSettings? = null
+    // Mirrored from collected DataStore settings (defaults true until first emission so cold starts
+    // stay privacy-safe) so lifecycle callbacks never read a stale value.
+    private var currentBlurInRecents: Boolean = true
     private var isLocked by mutableStateOf(false)
     private var lockErrorMessage by mutableStateOf<String?>(null)
     private var hasEvaluatedColdStartLock = false
@@ -74,13 +83,15 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Default privacy-safe on API 33+ until DataStore emits the saved preference.
+        applyRecentsScreenshotPolicy(currentBlurInRecents)
 
         val pkgInfo = runCatching {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.5"
 
         val container = (application as LentLogApp).container
 
@@ -103,6 +114,7 @@ class MainActivity : FragmentActivity() {
                 return@setContent
             }
             latestSettings = settings
+            currentBlurInRecents = settings.blurInRecents
 
             // Evaluate cold-start lock once DataStore emits.
             if (!hasEvaluatedColdStartLock) {
@@ -119,8 +131,16 @@ class MainActivity : FragmentActivity() {
                 lockErrorMessage = null
             }
 
+            // Apply API 33+ Recents thumbnail hiding immediately whenever the toggle changes,
+            // strictly tied to blurInRecents (independent of App Lock).
+            LaunchedEffect(settings.blurInRecents) {
+                currentBlurInRecents = settings.blurInRecents
+                applyRecentsScreenshotPolicy(settings.blurInRecents)
+                updateRecentsPrivacy()
+            }
+
             // Cover cold start where DataStore emits slightly after onResume().
-            LaunchedEffect(settings.appLockEnabled, isLocked, isWindowObscured) {
+            LaunchedEffect(settings.appLockEnabled, settings.blurInRecents, isLocked, isWindowObscured) {
                 if (settings.appLockEnabled && isLocked && !autoPromptAttemptedForCurrentLock) {
                     scheduleAutoUnlockPrompt()
                 }
@@ -172,7 +192,7 @@ class MainActivity : FragmentActivity() {
 
             val showWhatsNewOnHome = !whatsNewDismissed &&
                 !launchedInSetupSession &&
-                rootScreen == RootScreen.HOME &&
+                AppLockManager.shouldAllowWhatsNewModal(rootScreen) &&
                 ChangelogData.shouldShowWhatsNew(
                     hasCompletedSetup = settings.hasCompletedSetup,
                     currentVersionCode = appVersionCode,
@@ -182,45 +202,60 @@ class MainActivity : FragmentActivity() {
                     lastSeenChangelogVersion = settings.lastSeenChangelogVersion
                 )
 
+            val shouldMountNavHost = AppLockManager.shouldMountMainNavHost(
+                settingsLoaded = true,
+                hasCompletedSetup = settings.hasCompletedSetup,
+                rootScreen = rootScreen
+            )
+            val isLockOverlayVisible = rootScreen == RootScreen.LOCK
+
             val blurUnlockedContent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 AppLockManager.shouldBlurUnlockedContent(
                     appLockEnabled = settings.appLockEnabled,
                     isLocked = isLocked,
-                    isWindowObscured = isWindowObscured
+                    isWindowObscured = isWindowObscured,
+                    blurInRecentsEnabled = settings.blurInRecents
                 )
+
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+            LaunchedEffect(isLockOverlayVisible) {
+                if (isLockOverlayVisible) {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+            }
 
             LentLogTheme(
                 themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColor
+                dynamicColor = settings.dynamicColor,
+                numberFormatMode = settings.numberFormatMode
             ) {
                 CompositionLocalProvider(
                     LocalAppLockEnabled provides settings.appLockEnabled
                 ) {
-                    when (rootScreen) {
-                        RootScreen.LOADING -> {
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                        RootScreen.LOCK -> {
-                            BackHandler {
-                                moveTaskToBack(true)
-                            }
-                            AppLockScreen(
-                                errorMessage = lockErrorMessage,
-                                onUnlockClick = { triggerUnlockPrompt() }
-                            )
-                        }
-                        RootScreen.SETUP, RootScreen.HOME -> {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (shouldMountNavHost) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .then(
                                         if (blurUnlockedContent) Modifier.blur(24.dp) else Modifier
                                     )
+                                    .then(
+                                        if (isLockOverlayVisible) {
+                                            Modifier
+                                                .clearAndSetSemantics {}
+                                                .focusProperties { canFocus = false }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 LentLogNavGraph(
                                     container = container,
                                     currentSettings = settings,
-                                    startInSetup = rootScreen == RootScreen.SETUP,
+                                    startInSetup = !settings.hasCompletedSetup,
                                     currentVersionCode = appVersionCode,
                                     currentVersionName = appVersionName,
                                     whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
@@ -238,6 +273,31 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                         }
+
+                        if (isLockOverlayVisible) {
+                            // Opaque instant cover inside the Activity window prevents any 1-frame flash
+                            // before the fullscreen Dialog window attaches, and intercepts touches/Back.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                            )
+                            BackHandler {
+                                moveTaskToBack(true)
+                            }
+                            AppLockOverlayDialog(
+                                errorMessage = lockErrorMessage,
+                                onUnlockClick = { triggerUnlockPrompt() },
+                                onBackPressed = { moveTaskToBack(true) }
+                            )
+                        }
                     }
                 }
             }
@@ -251,18 +311,27 @@ class MainActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        isWindowObscured = true
-        updateRecentsPrivacy()
+        if (currentBlurInRecents && !AppLockManager.isSuppressPending()) {
+            isWindowObscured = true
+            updateRecentsPrivacy()
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        isWindowObscured = true
-        updateRecentsPrivacy()
+        if (currentBlurInRecents && !AppLockManager.isSuppressPending()) {
+            isWindowObscured = true
+            updateRecentsPrivacy()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // Intentionally do NOT engage Recents blur on hasFocus == false: floating screenshot and
+        // scroll-capture toolbars steal window focus without leaving the app and would blur
+        // stitched long screenshots. On API 33+, Recents privacy is enforced reliably via
+        // setRecentsScreenshotEnabled(!blurInRecents) (no FLAG_SECURE), while API 31-32 and
+        // API < 31 keep lifecycle-triggered blur/overlay on onUserLeaveHint/onPause/onStop.
         if (hasFocus) {
             cancelPendingExitCallback()
             if (AppLockManager.shouldClearWindowObscured(
@@ -273,10 +342,8 @@ class MainActivity : FragmentActivity() {
             ) {
                 isWindowObscured = false
             }
-        } else {
-            isWindowObscured = true
+            updateRecentsPrivacy()
         }
-        updateRecentsPrivacy()
     }
 
     override fun onStart() {
@@ -302,14 +369,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         cancelPendingExitCallback()
         AppLockManager.clearSuppress()
-        if (AppLockManager.shouldClearWindowObscured(
-                hasWindowFocus = hasWindowFocus(),
-                isResumed = true,
-                isExitingToBackground = isExitingToBackground
-            )
-        ) {
-            isWindowObscured = false
-        }
+        isWindowObscured = false
+        applyRecentsScreenshotPolicy(currentBlurInRecents)
         if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
             scheduleAutoUnlockPrompt()
         }
@@ -322,6 +383,10 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             lastStopWasSuppressed = suppressLock
             backgroundedAtElapsedMillis = if (suppressLock) null else SystemClock.elapsedRealtime()
+            if (currentBlurInRecents && !suppressLock) {
+                isWindowObscured = true
+                updateRecentsPrivacy()
+            }
         }
     }
 
@@ -342,8 +407,8 @@ class MainActivity : FragmentActivity() {
     private fun moveTaskToBackWithBlur() {
         if (isFinishing || isDestroyed || isExitingToBackground) return
 
-        // When App Lock is off, exit to Home immediately without adding a frame delay.
-        if (latestSettings?.appLockEnabled != true) {
+        // When App Lock or Hide in Recents is off, exit to Home immediately without adding a frame delay.
+        if (latestSettings?.appLockEnabled != true || !currentBlurInRecents) {
             moveTaskToBack(true)
             return
         }
@@ -402,15 +467,27 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyRecentsScreenshotPolicy(blurInRecentsEnabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                setRecentsScreenshotEnabled(
+                    AppLockManager.shouldAllowRecentsScreenshot(blurInRecentsEnabled)
+                )
+            }
+        }
+    }
+
     private fun updateRecentsPrivacy() {
         if (isDestroyed) return
         val appLockEnabled = latestSettings?.appLockEnabled == true
+        val blurInRecentsEnabled = currentBlurInRecents
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val shouldBlur = AppLockManager.shouldBlurUnlockedContent(
                 appLockEnabled = appLockEnabled,
                 isLocked = isLocked,
-                isWindowObscured = isWindowObscured
+                isWindowObscured = isWindowObscured,
+                blurInRecentsEnabled = blurInRecentsEnabled
             )
             val decorView = window.peekDecorView() ?: return
             runCatching {
@@ -426,7 +503,8 @@ class MainActivity : FragmentActivity() {
             val shouldMask = AppLockManager.shouldShowRecentsPrivacy(
                 appLockEnabled = appLockEnabled,
                 isLocked = isLocked,
-                hasWindowFocus = !isWindowObscured
+                hasWindowFocus = !isWindowObscured,
+                blurInRecentsEnabled = blurInRecentsEnabled
             )
             privacyOverlay?.alpha = if (shouldMask) 1f else 0f
         }

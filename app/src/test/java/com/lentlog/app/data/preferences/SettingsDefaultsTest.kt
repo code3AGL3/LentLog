@@ -16,6 +16,7 @@ class SettingsDefaultsTest {
         assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
         assertTrue(defaults.dynamicColor)
         assertFalse(defaults.remindersEnabled)
+        assertTrue(defaults.blurInRecents)
         org.junit.Assert.assertNull(defaults.lastSeenChangelogVersion)
     }
 

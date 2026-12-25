@@ -15,6 +15,7 @@ import com.lentlog.app.MainActivity
 import com.lentlog.app.R
 import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.MoneyUtils
+import com.lentlog.app.domain.NumberFormatMode
 import com.lentlog.app.domain.ReminderDigest
 
 object NotificationHelper {
@@ -47,12 +48,17 @@ object NotificationHelper {
     fun showReminderNotification(
         context: Context,
         digest: ReminderDigest,
-        currencySymbol: String
+        currencySymbol: String,
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
     ) {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
-        val formattedTotal = MoneyUtils.formatCurrency(digest.totalActionableMinor, currencySymbol)
+        val formattedTotal = MoneyUtils.formatCurrency(
+            digest.totalActionableMinor,
+            currencySymbol,
+            formatMode = formatMode
+        )
         val title = when {
             digest.overdueCount > 0 && digest.dueTodayCount > 0 ->
                 "${digest.overdueCount} overdue, ${digest.dueTodayCount} due today"
@@ -64,8 +70,16 @@ object NotificationHelper {
 
         val body = when {
             digest.lentActionableMinor > 0L && digest.borrowedActionableMinor > 0L -> {
-                val owedToYou = MoneyUtils.formatCurrency(digest.lentActionableMinor, currencySymbol)
-                val youOwe = MoneyUtils.formatCurrency(digest.borrowedActionableMinor, currencySymbol)
+                val owedToYou = MoneyUtils.formatCurrency(
+                    digest.lentActionableMinor,
+                    currencySymbol,
+                    formatMode = formatMode
+                )
+                val youOwe = MoneyUtils.formatCurrency(
+                    digest.borrowedActionableMinor,
+                    currencySymbol,
+                    formatMode = formatMode
+                )
                 "Including ${digest.firstBorrowerName} · $owedToYou owed to you, $youOwe you owe"
             }
             digest.overdueCount + digest.dueTodayCount == 1 -> {

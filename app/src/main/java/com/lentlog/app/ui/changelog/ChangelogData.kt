@@ -13,6 +13,57 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.5",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(),
+            fixes = listOf(
+                "Fixed App Lock returning to Home instead of the last open screen (ledger, settings, etc.) after unlocking.",
+                "Isolated the lock overlay above any open bottom sheet or dialog, hid the soft keyboard when locking, and kept Back presses exiting safely to the launcher."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.7-test.4",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Renamed the Settings → Security switch to \"Hide in Recents\" and wired it to Android 13+ setRecentsScreenshotEnabled so balances stay hidden in Recent Apps without blocking or blurring normal and long screenshots."
+            ),
+            fixes = listOf(
+                "Fixed the Recents privacy toggle not taking effect immediately (and failing when App Lock was off) by mirroring the setting live and applying it right away on launch, resume, and toggle changes."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.7-test.3",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Added a \"Blur in Recents\" toggle in Settings → Security so you can keep Recents privacy blur on or turn it off temporarily for long screenshots.",
+                "Visually distinct SUMMARY card in the person ledger with tinted surface, crisp border, left accent strip, and larger rollup total."
+            ),
+            fixes = listOf(
+                "Stopped Recents privacy blur from firing when floating screenshot or scroll-capture toolbars take window focus.",
+                "Gave stacked ledger entry cards a uniform minimum height so cards with 0 or 1 remark line align cleanly without clipping longer remarks."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.7-test.2",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Replaced the crowded person ledger table with readable stacked entry cards so large amounts, full due dates, and long remarks never clip."
+            ),
+            fixes = listOf(
+                "Fixed the mixed All-tab summary footer to show separate Lent and Borrowed totals plus the net balance instead of summing both directions together."
+            )
+        ),
+        ChangelogEntry(
+            versionName = "0.1.7-test.1",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Offline Error logs viewer in Settings (captures crashes and non-fatal errors locally with copy, share, and clear controls; no names, remarks, or amounts stored).",
+                "Search by person name, remark, or amount (with subtle match hints on cards) plus due-date quick chips (+7d, +15d, +30d, +1 month) in Add/Edit Entry.",
+                "Number format toggle (Auto / Indian / Intl) with live preview updating all screens, summaries, PDF statements, and reminders immediately.",
+                "Side-by-side debug install (LentLog Test) with TEST-badged icons and logos."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

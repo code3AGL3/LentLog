@@ -38,6 +38,9 @@ object AppLockManager {
         suppressAppLock = true
     }
 
+    /** Read-only check used by `onPause()` / `onUserLeaveHint()` without consuming the flag needed by `onStop()`. */
+    fun isSuppressPending(): Boolean = suppressAppLock
+
     /** Returns true and clears the flag if the current `onStop()` came from an in-app external launch. */
     fun consumeSuppressAppLock(): Boolean {
         val shouldSuppress = suppressAppLock
@@ -85,15 +88,17 @@ object AppLockManager {
     }
 
     /**
-     * Pure JVM helper deciding whether Recents privacy masking should be active.
-     * Masks whenever the window loses focus while App Lock is enabled or currently locked,
-     * and clears as soon as focus returns while unlocked.
+     * Pure JVM helper deciding whether Recents privacy masking should be active (API < 31 overlay).
+     * Masks whenever leaving the app while App Lock is enabled or currently locked and
+     * [blurInRecentsEnabled] is true, and clears as soon as the user returns while unlocked.
      */
     fun shouldShowRecentsPrivacy(
         appLockEnabled: Boolean,
         isLocked: Boolean,
-        hasWindowFocus: Boolean
+        hasWindowFocus: Boolean,
+        blurInRecentsEnabled: Boolean = true
     ): Boolean {
+        if (!blurInRecentsEnabled) return false
         if (!appLockEnabled && !isLocked) return false
         return !hasWindowFocus
     }
@@ -101,15 +106,46 @@ object AppLockManager {
     /**
      * Pure JVM helper deciding whether API 31+ blur should be applied to the unlocked root content.
      * Never blurs `AppLockScreen` (`isLocked == true`) since balances are already hidden and it
-     * stays sharper behind `BiometricPrompt`.
+     * stays sharper behind `BiometricPrompt`, and disables blur when [blurInRecentsEnabled] is false.
      */
     fun shouldBlurUnlockedContent(
         appLockEnabled: Boolean,
         isLocked: Boolean,
-        isWindowObscured: Boolean
+        isWindowObscured: Boolean,
+        blurInRecentsEnabled: Boolean = true
     ): Boolean {
+        if (!blurInRecentsEnabled) return false
         return appLockEnabled && isWindowObscured && !isLocked
     }
+
+    /**
+     * Pure JVM helper for API 33+ `Activity.setRecentsScreenshotEnabled(...)`.
+     * Tied strictly to [blurInRecentsEnabled] (independent of App Lock) so turning
+     * Hide in Recents off allows sharp Recents previews even while App Lock is enabled,
+     * and turning it on hides Recents previews even while App Lock is disabled.
+     */
+    fun shouldAllowRecentsScreenshot(blurInRecentsEnabled: Boolean): Boolean =
+        !blurInRecentsEnabled
+
+    /**
+     * Keeps the main NavHost mounted across App Lock transitions once setup is complete so
+     * unlocking restores the exact screen, scroll state, and back stack instead of resetting to Home.
+     */
+    fun shouldMountMainNavHost(
+        settingsLoaded: Boolean,
+        hasCompletedSetup: Boolean,
+        rootScreen: RootScreen
+    ): Boolean {
+        if (!settingsLoaded || rootScreen == RootScreen.LOADING) return false
+        return hasCompletedSetup || rootScreen == RootScreen.SETUP || rootScreen == RootScreen.HOME
+    }
+
+    /**
+     * Ensures the automatic What's New modal only appears when unlocked on Home
+     * (never over App Lock or during Setup).
+     */
+    fun shouldAllowWhatsNewModal(rootScreen: RootScreen): Boolean =
+        rootScreen == RootScreen.HOME
 
     /**
      * Pure JVM helper deciding whether `isWindowObscured` may be cleared.

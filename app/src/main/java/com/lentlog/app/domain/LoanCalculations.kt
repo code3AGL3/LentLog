@@ -448,21 +448,42 @@ object LoanCalculations {
         )
     }
 
-    fun filterAndSortPeople(
+    fun filterAndSortPeopleWithHints(
         people: List<PersonSummary>,
         filter: LoanStatus,
         searchQuery: String,
-        directionFilter: PersonDirectionFilter = PersonDirectionFilter.ALL
-    ): List<PersonSummary> {
-        val normalizedQuery = normalizePersonKey(searchQuery)
+        directionFilter: PersonDirectionFilter = PersonDirectionFilter.ALL,
+        currencySymbol: String = "₹",
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
+    ): Pair<List<PersonSummary>, Map<String, String>> {
+        val hints = mutableMapOf<String, String>()
         val filtered = people.filter { person ->
-            val matchesFilter = personMatchesDirectionAndStatus(person, filter, directionFilter)
-            val matchesQuery = normalizedQuery.isEmpty() ||
-                person.personKey.contains(normalizedQuery)
-            matchesFilter && matchesQuery
+            if (!personMatchesDirectionAndStatus(person, filter, directionFilter)) {
+                return@filter false
+            }
+            val visibleEntries = person.entriesForDirection(directionFilter).filter { entry ->
+                when (filter) {
+                    LoanStatus.PENDING -> entry.remainingMinor > 0L
+                    LoanStatus.OVERDUE -> entry.status == LoanStatus.OVERDUE
+                    LoanStatus.SETTLED -> entry.remainingMinor <= 0L
+                }
+            }.ifEmpty { person.entriesForDirection(directionFilter) }
+
+            val match = LoanSearch.matchPerson(
+                person = person,
+                visibleEntries = visibleEntries,
+                rawQuery = searchQuery,
+                currencySymbol = currencySymbol,
+                formatMode = formatMode
+            ) ?: return@filter false
+
+            if (match.hintText != null) {
+                hints[person.personKey] = match.hintText
+            }
+            true
         }
 
-        return when (filter) {
+        val sorted = when (filter) {
             LoanStatus.OVERDUE -> filtered.sortedWith(
                 compareBy<PersonSummary> { person ->
                     person.entriesForDirection(directionFilter)
@@ -485,6 +506,25 @@ object LoanCalculations {
                     .thenByDescending { it.latestCreatedAtEpochMillis }
             )
         }
+        return sorted to hints
+    }
+
+    fun filterAndSortPeople(
+        people: List<PersonSummary>,
+        filter: LoanStatus,
+        searchQuery: String,
+        directionFilter: PersonDirectionFilter = PersonDirectionFilter.ALL,
+        currencySymbol: String = "₹",
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
+    ): List<PersonSummary> {
+        return filterAndSortPeopleWithHints(
+            people = people,
+            filter = filter,
+            searchQuery = searchQuery,
+            directionFilter = directionFilter,
+            currencySymbol = currencySymbol,
+            formatMode = formatMode
+        ).first
     }
 
     /**
@@ -566,10 +606,11 @@ object LoanCalculations {
     fun formatPersonBalanceSummary(
         person: PersonSummary,
         currencySymbol: String,
-        currentYear: Int = LocalDate.now().year
+        currentYear: Int = LocalDate.now().year,
+        formatMode: NumberFormatMode = NumberFormatMode.AUTO
     ): String {
         return when {
-            person.hasBothDirections -> formatMixedBalanceSummary(person, currencySymbol, currentYear)
+            person.hasBothDirections -> formatMixedBalanceSummary(person, currencySymbol, currentYear, formatMode)
             person.hasBorrowed -> formatSingleDirectionBalanceSummary(
                 displayName = person.displayName,
                 principalLabel = "Borrowed",
@@ -579,7 +620,8 @@ object LoanCalculations {
                 remainingMinor = person.borrowedRemainingMinor,
                 unpaidEntries = person.unpaidBorrowedOldestFirst,
                 currencySymbol = currencySymbol,
-                currentYear = currentYear
+                currentYear = currentYear,
+                formatMode = formatMode
             )
             else -> formatSingleDirectionBalanceSummary(
                 displayName = person.displayName,
@@ -590,7 +632,8 @@ object LoanCalculations {
                 remainingMinor = person.lentRemainingMinor,
                 unpaidEntries = person.unpaidLentOldestFirst,
                 currencySymbol = currencySymbol,
-                currentYear = currentYear
+                currentYear = currentYear,
+                formatMode = formatMode
             )
         }
     }
@@ -604,14 +647,15 @@ object LoanCalculations {
         remainingMinor: Long,
         unpaidEntries: List<LoanSummary>,
         currencySymbol: String,
-        currentYear: Int
+        currentYear: Int,
+        formatMode: NumberFormatMode
     ): String {
-        val totalText = MoneyUtils.formatCurrency(totalMinor, currencySymbol)
-        val paidText = MoneyUtils.formatCurrency(paidMinor, currencySymbol)
+        val totalText = MoneyUtils.formatCurrency(totalMinor, currencySymbol, formatMode = formatMode)
+        val paidText = MoneyUtils.formatCurrency(paidMinor, currencySymbol, formatMode = formatMode)
         val balanceText = if (remainingMinor <= 0L) {
             "NIL"
         } else {
-            MoneyUtils.formatCurrency(remainingMinor, currencySymbol)
+            MoneyUtils.formatCurrency(remainingMinor, currencySymbol, formatMode = formatMode)
         }
 
         return buildString {
@@ -624,7 +668,7 @@ object LoanCalculations {
             } else {
                 appendLine()
                 appendLine("Pending entries:")
-                appendEntryLines(this, unpaidEntries, currencySymbol, currentYear)
+                appendEntryLines(this, unpaidEntries, currencySymbol, currentYear, formatMode)
             }
         }
     }
@@ -632,15 +676,16 @@ object LoanCalculations {
     private fun formatMixedBalanceSummary(
         person: PersonSummary,
         currencySymbol: String,
-        currentYear: Int
+        currentYear: Int,
+        formatMode: NumberFormatMode
     ): String {
-        val lentBal = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol)
-        val borrowedBal = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol)
+        val lentBal = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol, formatMode = formatMode)
+        val borrowedBal = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol, formatMode = formatMode)
         val netText = when {
             person.netRemainingMinor > 0L ->
-                "${MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol)} (Owed to you)"
+                "${MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol, formatMode = formatMode)} (Owed to you)"
             person.netRemainingMinor < 0L ->
-                "${MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol)} (You owe)"
+                "${MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol, formatMode = formatMode)} (You owe)"
             else -> "NIL (Even)"
         }
 
@@ -659,12 +704,12 @@ object LoanCalculations {
                 if (unpaidLent.isNotEmpty()) {
                     appendLine()
                     appendLine("Owed to you (I Lent):")
-                    appendEntryLines(this, unpaidLent, currencySymbol, currentYear)
+                    appendEntryLines(this, unpaidLent, currencySymbol, currentYear, formatMode)
                 }
                 if (unpaidBorrowed.isNotEmpty()) {
                     appendLine()
                     appendLine("You owe (I Borrowed):")
-                    appendEntryLines(this, unpaidBorrowed, currencySymbol, currentYear)
+                    appendEntryLines(this, unpaidBorrowed, currencySymbol, currentYear, formatMode)
                 }
             }
         }
@@ -674,14 +719,15 @@ object LoanCalculations {
         sb: StringBuilder,
         unpaidEntries: List<LoanSummary>,
         currencySymbol: String,
-        currentYear: Int
+        currentYear: Int,
+        formatMode: NumberFormatMode
     ) {
         unpaidEntries.forEachIndexed { index, entry ->
             val dateLabel = DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)
-            val amtStr = MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol)
-            val balStr = MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
+            val amtStr = MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol, formatMode = formatMode)
+            val balStr = MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol, formatMode = formatMode)
             val amountsDetail = if (entry.totalReturnedMinor > 0L) {
-                val paidStr = MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol)
+                val paidStr = MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol, formatMode = formatMode)
                 "Paid $paidStr, Bal $balStr"
             } else {
                 "Bal $balStr"
@@ -715,4 +761,98 @@ object LoanCalculations {
             .fold(0L) { acc, item -> acc + item.amountMinor.coerceAtLeast(0L) }
         return (loanAmountMinor - otherReturned).coerceAtLeast(0L)
     }
+
+    /**
+     * Single-sourced summary footer math for the person ledger screen.
+     * When viewing `ALL` for a mixed person with both `LENT` and `BORROWED` entries,
+     * keeps both directions separated and exposes net balance instead of a misleading gross sum.
+     */
+    fun calculateLedgerFooterSummary(
+        entries: List<LoanSummary>,
+        directionFilter: PersonDirectionFilter
+    ): LedgerFooterSummary {
+        var lentTotal = 0L
+        var lentReceived = 0L
+        var borrowedTotal = 0L
+        var borrowedPaidBack = 0L
+        var hasLent = false
+        var hasBorrowed = false
+        var hasOverdue = false
+
+        for (item in entries) {
+            if (item.status == LoanStatus.OVERDUE) hasOverdue = true
+            if (item.loan.direction == LoanDirection.BORROWED) {
+                hasBorrowed = true
+                borrowedTotal += item.loan.amountMinor.coerceAtLeast(0L)
+                borrowedPaidBack += item.totalReturnedMinor.coerceAtLeast(0L)
+            } else {
+                hasLent = true
+                lentTotal += item.loan.amountMinor.coerceAtLeast(0L)
+                lentReceived += item.totalReturnedMinor.coerceAtLeast(0L)
+            }
+        }
+
+        val lentRemaining = (lentTotal - lentReceived).coerceAtLeast(0L)
+        val borrowedRemaining = (borrowedTotal - borrowedPaidBack).coerceAtLeast(0L)
+
+        if (directionFilter == PersonDirectionFilter.ALL && hasLent && hasBorrowed) {
+            val status = when {
+                lentRemaining <= 0L && borrowedRemaining <= 0L -> LoanStatus.SETTLED
+                hasOverdue -> LoanStatus.OVERDUE
+                else -> LoanStatus.PENDING
+            }
+            return LedgerFooterSummary.Mixed(
+                lentTotalMinor = lentTotal,
+                lentReceivedMinor = lentReceived,
+                lentRemainingMinor = lentRemaining,
+                borrowedTotalMinor = borrowedTotal,
+                borrowedPaidBackMinor = borrowedPaidBack,
+                borrowedRemainingMinor = borrowedRemaining,
+                netRemainingMinor = lentRemaining - borrowedRemaining,
+                status = status
+            )
+        }
+
+        val effectiveDirection = when (directionFilter) {
+            PersonDirectionFilter.LENT -> LoanDirection.LENT
+            PersonDirectionFilter.BORROWED -> LoanDirection.BORROWED
+            PersonDirectionFilter.ALL -> if (hasBorrowed && !hasLent) LoanDirection.BORROWED else LoanDirection.LENT
+        }
+        val total = if (effectiveDirection == LoanDirection.BORROWED) borrowedTotal else lentTotal
+        val paid = if (effectiveDirection == LoanDirection.BORROWED) borrowedPaidBack else lentReceived
+        val remaining = if (effectiveDirection == LoanDirection.BORROWED) borrowedRemaining else lentRemaining
+        val status = when {
+            remaining <= 0L -> LoanStatus.SETTLED
+            hasOverdue -> LoanStatus.OVERDUE
+            else -> LoanStatus.PENDING
+        }
+        return LedgerFooterSummary.SingleDirection(
+            direction = effectiveDirection,
+            totalMinor = total,
+            paidMinor = paid,
+            remainingMinor = remaining,
+            status = status
+        )
+    }
+}
+
+sealed class LedgerFooterSummary {
+    data class Mixed(
+        val lentTotalMinor: Long,
+        val lentReceivedMinor: Long,
+        val lentRemainingMinor: Long,
+        val borrowedTotalMinor: Long,
+        val borrowedPaidBackMinor: Long,
+        val borrowedRemainingMinor: Long,
+        val netRemainingMinor: Long,
+        val status: LoanStatus
+    ) : LedgerFooterSummary()
+
+    data class SingleDirection(
+        val direction: LoanDirection,
+        val totalMinor: Long,
+        val paidMinor: Long,
+        val remainingMinor: Long,
+        val status: LoanStatus
+    ) : LedgerFooterSummary()
 }

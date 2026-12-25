@@ -25,6 +25,7 @@ data class HomeUiState(
         settledPeopleCount = 0
     ),
     val filteredPeople: List<PersonSummary> = emptyList(),
+    val searchMatchHints: Map<String, String> = emptyMap(),
     val borrowerSuggestions: List<String> = emptyList(),
     val todayEpochDay: Long = DateUtils.todayEpochDay(),
     val isLoading: Boolean = true

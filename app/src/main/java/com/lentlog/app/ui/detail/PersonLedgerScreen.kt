@@ -5,11 +5,14 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ShareCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
@@ -73,9 +77,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,6 +89,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lentlog.app.domain.DateUtils
+import com.lentlog.app.data.logs.ErrorLogManager
+import com.lentlog.app.domain.LedgerFooterSummary
 import com.lentlog.app.domain.LoanCalculations
 import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanStatus
@@ -103,33 +111,11 @@ import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
 import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.theme.LentLogColors
+import com.lentlog.app.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-
-/**
- * Shared column layout specification reused across the Entries table header,
- * every entry row, and the Total footer row so vertical alignment never drifts.
- */
-private object LedgerTableSpec {
-    val CardHorizontalPadding = 8.dp
-    val ColumnGap = 4.dp
-    const val DateWeight = 0.95f
-    const val LentWeight = 0.84f
-    const val PaidWeight = 0.84f
-    const val BalWeight = 0.84f
-    const val StatusWeight = 1.12f
-    const val RemarkWeight = 1.31f
-    val MenuWidth = 22.dp
-
-    val HeaderFontSize = 9.5.sp
-    val NarrowHeaderFontSize = 8.4.sp
-    val CellFontSize = 10.5.sp
-    val NarrowCellFontSize = 9.6.sp
-    val DueFontSize = 8.5.sp
-    val NarrowDueFontSize = 7.6.sp
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,6 +147,7 @@ fun PersonLedgerScreen(
     onDeleteRepayment: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     LaunchedEffect(uiState.shouldNavigateBack, uiState.isLoading) {
         if (!uiState.isLoading && uiState.shouldNavigateBack) {
             onNavigateBack()
@@ -219,11 +206,13 @@ fun PersonLedgerScreen(
                         destinationUri = uri,
                         person = target,
                         currencySymbol = uiState.currencySymbol,
-                        currentYear = currentYear
+                        currentYear = currentYear,
+                        formatMode = formatMode
                     )
                 }
                 snackbarHostState.showSnackbar("PDF statement saved.")
             } catch (e: Exception) {
+                ErrorLogManager.recordNonFatal(context, "PDF save", e)
                 snackbarHostState.showSnackbar("Could not save PDF: ${e.message ?: "unknown error"}")
             } finally {
                 isExportingPdf = false
@@ -299,7 +288,8 @@ fun PersonLedgerScreen(
                                                             context = context,
                                                             person = person,
                                                             currencySymbol = uiState.currencySymbol,
-                                                            currentYear = currentYear
+                                                            currentYear = currentYear,
+                                                            formatMode = formatMode
                                                         )
                                                     }
                                                     AppLockManager.suppressNextExternalLaunch()
@@ -316,6 +306,7 @@ fun PersonLedgerScreen(
                                                     }
                                                 } catch (e: Exception) {
                                                     AppLockManager.clearSuppress()
+                                                    ErrorLogManager.recordNonFatal(context, "PDF export", e)
                                                     snackbarHostState.showSnackbar(
                                                         "Could not create PDF: ${e.message ?: "unknown error"}"
                                                     )
@@ -346,6 +337,7 @@ fun PersonLedgerScreen(
                                                 savePdfLauncher.launch(filename)
                                             } catch (e: Exception) {
                                                 AppLockManager.clearSuppress()
+                                                ErrorLogManager.recordNonFatal(context, "PDF save", e)
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar(
                                                         "Could not open file saver: ${e.message ?: "unavailable"}"
@@ -369,7 +361,8 @@ fun PersonLedgerScreen(
                                             val shareText = LoanCalculations.formatPersonBalanceSummary(
                                                 person = person,
                                                 currencySymbol = uiState.currencySymbol,
-                                                currentYear = currentYear
+                                                currentYear = currentYear,
+                                                formatMode = formatMode
                                             )
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
@@ -565,29 +558,52 @@ fun PersonLedgerScreen(
                         val base = person.entriesForDirection(effectiveTableFilter)
                         if (sortNewestFirst) base.reversed() else base
                     }
-                    PersonLedgerTable(
-                        person = person,
-                        entries = displayedEntries,
-                        directionFilter = effectiveTableFilter,
-                        currencySymbol = uiState.currencySymbol,
-                        currentYear = currentYear,
-                        onRowClick = { entry -> viewingEntryId = entry.loan.id },
-                        onRecordReturnForEntry = { entry ->
-                            editingRepaymentItem = null
-                            repaymentInitialLoanId = entry.loan.id
-                            repaymentInitialDirection = entry.loan.direction
-                            showRepaymentSheet = true
-                        },
-                        onEditEntry = { entry ->
-                            editingLoanSummary = entry
-                            editorInitialDirection = entry.loan.direction
-                            showLoanEditor = true
-                        },
-                        onViewEntryRepayments = { entry ->
-                            viewingEntryId = entry.loan.id
-                        },
-                        onDeleteEntry = { entry -> deletingLoan = entry }
-                    )
+                    val footerSummary = remember(displayedEntries, effectiveTableFilter) {
+                        if (displayedEntries.isNotEmpty()) {
+                            LoanCalculations.calculateLedgerFooterSummary(displayedEntries, effectiveTableFilter)
+                        } else {
+                            null
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        displayedEntries.forEach { entry ->
+                            LedgerEntryCard(
+                                entry = entry,
+                                showDirectionBadge = person.hasBothDirections,
+                                currencySymbol = uiState.currencySymbol,
+                                currentYear = currentYear,
+                                onClick = { viewingEntryId = entry.loan.id },
+                                onRecordReturn = {
+                                    editingRepaymentItem = null
+                                    repaymentInitialLoanId = entry.loan.id
+                                    repaymentInitialDirection = entry.loan.direction
+                                    showRepaymentSheet = true
+                                },
+                                onEdit = {
+                                    editingLoanSummary = entry
+                                    editorInitialDirection = entry.loan.direction
+                                    showLoanEditor = true
+                                },
+                                onViewRepayments = {
+                                    viewingEntryId = entry.loan.id
+                                },
+                                onDelete = { deletingLoan = entry }
+                            )
+                        }
+
+                        if (footerSummary != null) {
+                            // 10.dp Column spacing + 6.dp spacer = 16.dp separation from entry cards.
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LedgerSummaryFooterCard(
+                                summary = footerSummary,
+                                currencySymbol = uiState.currencySymbol
+                            )
+                        }
+                    }
                 }
 
                 item(key = "repayment_header") {
@@ -740,7 +756,7 @@ fun PersonLedgerScreen(
         ConfirmDeleteDialog(
             title = "Delete entry?",
             message = "Remove the $dateLabel loan of ${
-                MoneyUtils.formatCurrency(deleteLoanTarget.loan.amountMinor, uiState.currencySymbol)
+                MoneyUtils.formatCurrency(deleteLoanTarget.loan.amountMinor, uiState.currencySymbol, formatMode = formatMode)
             } and its ${deleteLoanTarget.repayments.size} repayment record(s)? This cannot be undone.",
             onConfirm = {
                 onDeleteLoan(deleteLoanTarget.loan.id)
@@ -762,8 +778,7 @@ fun PersonLedgerScreen(
                     "Remove the ${
                         MoneyUtils.formatCurrency(
                             deleteRepaymentTarget.repayment.amountMinor,
-                            uiState.currencySymbol
-                        )
+                            uiState.currencySymbol, formatMode = formatMode)
                     } return for the $loanDateLabel loan?"
                 )
                 if (willReopen) {
@@ -793,6 +808,7 @@ private fun PersonLedgerSummaryCard(
     onAddEntry: () -> Unit,
     onRecordReturn: () -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
     val isSettled = person.status == LoanStatus.SETTLED
     val isBorrowedOnly = person.hasBorrowed && !person.hasLent
@@ -807,32 +823,32 @@ private fun PersonLedgerSummaryCard(
         person.hasBothDirections -> when {
             person.netRemainingMinor > 0L -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol),
+                value = MoneyUtils.formatCurrency(person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 subtitle = "Owed to you",
                 color = MaterialTheme.colorScheme.onSurface
             )
             person.netRemainingMinor < 0L -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol),
+                value = MoneyUtils.formatCurrency(-person.netRemainingMinor, currencySymbol, formatMode = formatMode),
                 subtitle = "You owe",
                 color = semantic.borrowed
             )
             else -> LedgerHeadline(
                 label = "Net balance",
-                value = MoneyUtils.formatCurrency(0L, currencySymbol),
+                value = MoneyUtils.formatCurrency(0L, currencySymbol, formatMode = formatMode),
                 subtitle = "Even",
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
         isBorrowedOnly -> LedgerHeadline(
             label = "You owe",
-            value = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol),
+            value = MoneyUtils.formatCurrency(person.borrowedRemainingMinor, currencySymbol, formatMode = formatMode),
             subtitle = "",
             color = semantic.borrowed
         )
         else -> LedgerHeadline(
             label = "Balance left",
-            value = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol),
+            value = MoneyUtils.formatCurrency(person.lentRemainingMinor, currencySymbol, formatMode = formatMode),
             subtitle = "",
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -946,7 +962,7 @@ private fun PersonLedgerSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(leftMetaAmount, currencySymbol),
+                        text = MoneyUtils.formatCurrency(leftMetaAmount, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -963,7 +979,7 @@ private fun PersonLedgerSummaryCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = MoneyUtils.formatCurrency(rightMetaAmount, currencySymbol),
+                        text = MoneyUtils.formatCurrency(rightMetaAmount, currencySymbol, formatMode = formatMode),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
@@ -1027,423 +1043,499 @@ private fun PersonLedgerSummaryCard(
     }
 }
 
+// Exact height of a standard 4-line entry card at fontScale = 1.0f:
+// 12dp top + 40dp top row (IconButton) + 8dp + 22dp badge row + 8dp + 16dp amount row +
+// 8dp + 18dp 1-line remark + 14dp bottom = 146dp. Uses heightIn(min = ...) so wrapping remarks,
+// narrow FlowRow wraps, and larger font scales expand naturally with zero clipping.
+private val LedgerEntryCardMinHeight = 146.dp
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PersonLedgerTable(
-    person: PersonSummary,
-    entries: List<LoanSummary>,
-    directionFilter: PersonDirectionFilter,
+private fun LedgerEntryCard(
+    entry: LoanSummary,
+    showDirectionBadge: Boolean,
     currencySymbol: String,
     currentYear: Int,
-    onRowClick: (LoanSummary) -> Unit,
-    onRecordReturnForEntry: (LoanSummary) -> Unit,
-    onEditEntry: (LoanSummary) -> Unit,
-    onViewEntryRepayments: (LoanSummary) -> Unit,
-    onDeleteEntry: (LoanSummary) -> Unit
+    onClick: () -> Unit,
+    onRecordReturn: () -> Unit,
+    onEdit: () -> Unit,
+    onViewRepayments: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
-    val showMixedMicroLabels = person.hasBothDirections && directionFilter == PersonDirectionFilter.ALL
-    val isNarrow = LocalConfiguration.current.screenWidthDp < 385
-    val headerFontSize = if (isNarrow) LedgerTableSpec.NarrowHeaderFontSize else LedgerTableSpec.HeaderFontSize
-    val cellFontSize = if (isNarrow) LedgerTableSpec.NarrowCellFontSize else LedgerTableSpec.CellFontSize
-    val dueFontSize = if (isNarrow) LedgerTableSpec.NarrowDueFontSize else LedgerTableSpec.DueFontSize
+    val isSettled = entry.status == LoanStatus.SETTLED
+    val isOverdue = entry.status == LoanStatus.OVERDUE
+    val isBorrowed = entry.loan.direction == LoanDirection.BORROWED
+    val mutedContent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
 
-    val amountHeader = when (directionFilter) {
-        PersonDirectionFilter.LENT -> "Lent ($currencySymbol)"
-        PersonDirectionFilter.BORROWED -> if (isNarrow) "Borr. ($currencySymbol)" else "Borrowed ($currencySymbol)"
-        PersonDirectionFilter.ALL -> "Amt ($currencySymbol)"
+    val dateLabel = remember(entry.loan.lentDateEpochDay, currentYear) {
+        DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)
+    }
+    val balanceText = if (entry.remainingMinor == 0L) {
+        "NIL"
+    } else {
+        MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol, formatMode = formatMode)
+    }
+    val balanceColor = when {
+        entry.remainingMinor == 0L -> semantic.settled
+        isBorrowed -> semantic.borrowed
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val principalLabel = if (isBorrowed) "Borrowed" else "Lent"
+    val paidColor = when {
+        isSettled -> mutedContent
+        entry.totalReturnedMinor > 0L -> if (isBorrowed) semantic.borrowed else semantic.settled
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    val (totalAmountMinor, totalPaidMinor, totalRemainingMinor, totalStatus) = remember(entries) {
-        var amount = 0L
-        var paid = 0L
-        var remaining = 0L
-        var hasOverdue = false
-        for (item in entries) {
-            amount += item.loan.amountMinor
-            paid += item.totalReturnedMinor
-            remaining += item.remainingMinor
-            if (item.status == LoanStatus.OVERDUE) hasOverdue = true
+    val rowActions = remember(entry.loan.id, isSettled, isBorrowed, entry) {
+        buildList {
+            if (!isSettled) {
+                add(
+                    OverflowMenuAction(
+                        label = if (isBorrowed) "Record payment" else "Record return",
+                        icon = Icons.AutoMirrored.Rounded.CallReceived,
+                        onClick = onRecordReturn
+                    )
+                )
+            }
+            add(
+                OverflowMenuAction(
+                    label = "Edit entry",
+                    icon = Icons.Rounded.Edit,
+                    onClick = onEdit
+                )
+            )
+            add(
+                OverflowMenuAction(
+                    label = "View repayments",
+                    icon = Icons.Rounded.Visibility,
+                    onClick = onViewRepayments
+                )
+            )
+            add(
+                OverflowMenuAction(
+                    label = "Delete entry",
+                    icon = Icons.Rounded.DeleteOutline,
+                    destructive = true,
+                    onClick = onDelete
+                )
+            )
         }
-        val status = when {
-            remaining <= 0L -> LoanStatus.SETTLED
-            hasOverdue -> LoanStatus.OVERDUE
-            else -> LoanStatus.PENDING
-        }
-        TableTotals(
-            amountMinor = amount,
-            paidMinor = paid,
-            remainingMinor = remaining,
-            status = status
-        )
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = LedgerEntryCardMinHeight),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Header row
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Top row: Date on left, remaining balance + overflow menu on right
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .padding(horizontal = LedgerTableSpec.CardHorizontalPadding, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TableHeaderCell("Date", headerFontSize, Modifier.weight(LedgerTableSpec.DateWeight), TextAlign.Start)
-                TableHeaderCell(amountHeader, headerFontSize, Modifier.weight(LedgerTableSpec.LentWeight), TextAlign.End)
-                TableHeaderCell("Paid ($currencySymbol)", headerFontSize, Modifier.weight(LedgerTableSpec.PaidWeight), TextAlign.End)
-                TableHeaderCell("Bal ($currencySymbol)", headerFontSize, Modifier.weight(LedgerTableSpec.BalWeight), TextAlign.End)
-                TableHeaderCell("Status", headerFontSize, Modifier.weight(LedgerTableSpec.StatusWeight), TextAlign.Center)
-                TableHeaderCell("Remark", headerFontSize, Modifier.weight(LedgerTableSpec.RemarkWeight), TextAlign.Start)
-                Spacer(modifier = Modifier.width(LedgerTableSpec.MenuWidth))
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Entry rows
-            entries.forEachIndexed { index, entry ->
-                val isSettled = entry.status == LoanStatus.SETTLED
-                val isOverdue = entry.status == LoanStatus.OVERDUE
-                val isBorrowed = entry.loan.direction == LoanDirection.BORROWED
-                val mutedContent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                val primaryCellColor = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurface
-                val dateLabel = remember(entry.loan.lentDateEpochDay, currentYear) {
-                    DateUtils.formatEpochDay(entry.loan.lentDateEpochDay, currentYear)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onRowClick(entry) }
-                        .padding(horizontal = LedgerTableSpec.CardHorizontalPadding, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 1. Date (kept completely clear for full 'Due 30 Dec' subtitle)
-                    Column(modifier = Modifier.weight(LedgerTableSpec.DateWeight)) {
-                        TableCellText(
-                            text = dateLabel,
-                            color = primaryCellColor,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = cellFontSize,
-                            textAlign = TextAlign.Start
-                        )
-                        val dueDay = entry.loan.dueDateEpochDay
-                        if (dueDay != null && !isSettled) {
-                            val dueText = remember(dueDay, isOverdue, entry.daysOverdue, currentYear) {
-                                if (isOverdue) {
-                                    "${entry.daysOverdue}d late"
-                                } else {
-                                    "Due ${DateUtils.formatEpochDay(dueDay, currentYear)}"
-                                }
-                            }
-                            Text(
-                                text = dueText,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = dueFontSize,
-                                    lineHeight = 10.sp,
-                                    letterSpacing = (-0.15).sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = if (isOverdue) semantic.overdue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
-                    }
-
-                    // 2. Principal Amount
-                    TableCellText(
-                        text = MoneyUtils.formatAmount(entry.loan.amountMinor, currencySymbol),
-                        color = primaryCellColor,
-                        fontWeight = if (isSettled) FontWeight.Normal else FontWeight.Medium,
-                        fontSize = cellFontSize,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(LedgerTableSpec.LentWeight)
-                    )
-
-                    // 3. Paid (neutral onSurfaceVariant when 0)
-                    TableCellText(
-                        text = MoneyUtils.formatAmount(entry.totalReturnedMinor, currencySymbol),
-                        color = when {
-                            isSettled -> mutedContent
-                            entry.totalReturnedMinor > 0L -> if (isBorrowed) semantic.borrowed else semantic.settled
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        fontWeight = if (!isSettled && entry.totalReturnedMinor > 0L) {
-                            FontWeight.SemiBold
-                        } else {
-                            FontWeight.Normal
-                        },
-                        fontSize = cellFontSize,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(LedgerTableSpec.PaidWeight)
-                    )
-
-                    // 4. Bal (NIL in subtle green when 0)
-                    TableCellText(
-                        text = if (entry.remainingMinor == 0L) {
-                            "NIL"
-                        } else {
-                            MoneyUtils.formatAmount(entry.remainingMinor, currencySymbol)
-                        },
-                        color = when {
-                            entry.remainingMinor == 0L -> semantic.settled
-                            isOverdue -> semantic.overdue
-                            isBorrowed -> semantic.borrowed
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = cellFontSize,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.weight(LedgerTableSpec.BalWeight)
-                    )
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
 
-                    // 5. Status (+ subtle Lent/Borrowed micro-label on mixed 'All' view)
-                    Column(
-                        modifier = Modifier.weight(LedgerTableSpec.StatusWeight),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        StatusBadge(status = entry.status, compact = true)
-                        if (showMixedMicroLabels) {
-                            Text(
-                                text = entry.loan.direction.shortLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 7.5.sp,
-                                    lineHeight = 9.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = if (isBorrowed) semantic.borrowed else semantic.settled,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                Text(
+                    text = balanceText,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = balanceColor
+                )
 
-                    // 6. Remark
-                    Text(
-                        text = entry.loan.note.ifBlank { "—" },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = cellFontSize,
-                            lineHeight = 13.sp
-                        ),
-                        color = when {
-                            entry.loan.note.isBlank() -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                            isSettled -> mutedContent
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(LedgerTableSpec.RemarkWeight)
-                    )
+                OverflowActionMenu(
+                    actions = rowActions,
+                    compact = false,
+                    contentDescription = "Actions for $dateLabel entry"
+                )
+            }
 
-                    // 7. Trailing overflow menu
-                    val rowActions = remember(entry.loan.id, isSettled, isBorrowed, entry) {
-                        buildList {
-                            if (!isSettled) {
-                                add(
-                                    OverflowMenuAction(
-                                        label = if (isBorrowed) "Record payment" else "Record return",
-                                        icon = Icons.AutoMirrored.Rounded.CallReceived,
-                                        onClick = { onRecordReturnForEntry(entry) }
-                                    )
-                                )
-                            }
-                            add(
-                                OverflowMenuAction(
-                                    label = "Edit entry",
-                                    icon = Icons.Rounded.Edit,
-                                    onClick = { onEditEntry(entry) }
-                                )
-                            )
-                            add(
-                                OverflowMenuAction(
-                                    label = "View repayments",
-                                    icon = Icons.Rounded.Visibility,
-                                    onClick = { onViewEntryRepayments(entry) }
-                                )
-                            )
-                            add(
-                                OverflowMenuAction(
-                                    label = "Delete entry",
-                                    icon = Icons.Rounded.DeleteOutline,
-                                    destructive = true,
-                                    onClick = { onDeleteEntry(entry) }
-                                )
-                            )
-                        }
-                    }
-
-                    OverflowActionMenu(
-                        actions = rowActions,
-                        compact = true,
-                        contentDescription = "Actions for $dateLabel entry",
-                        modifier = Modifier.width(LedgerTableSpec.MenuWidth)
-                    )
+            // Badge & due-date row
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                StatusBadge(status = entry.status)
+                if (showDirectionBadge) {
+                    DirectionBadge(direction = entry.loan.direction)
                 }
-
-                if (index < entries.lastIndex) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                val dueDay = entry.loan.dueDateEpochDay
+                if (dueDay != null && !isSettled) {
+                    val dueText = remember(dueDay, isOverdue, entry.daysOverdue, currentYear) {
+                        val formatted = DateUtils.formatEpochDay(dueDay, currentYear)
+                        if (isOverdue) {
+                            "Due $formatted · ${entry.daysOverdue}d late"
+                        } else {
+                            "Due $formatted"
+                        }
+                    }
+                    Text(
+                        text = dueText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = if (isOverdue) semantic.overdue else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Total footer row (shares exact column weights and trailing menu spacer)
-            Row(
+            // Amount breakdown row
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(horizontal = LedgerTableSpec.CardHorizontalPadding, vertical = 11.dp),
-                horizontalArrangement = Arrangement.spacedBy(LedgerTableSpec.ColumnGap),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(end = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TableCellText(
-                    text = "Total",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = cellFontSize,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.weight(LedgerTableSpec.DateWeight)
+                Text(
+                    text = "$principalLabel ${MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol, formatMode = formatMode)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TableCellText(
-                    text = MoneyUtils.formatAmount(totalAmountMinor, currencySymbol),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = cellFontSize,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(LedgerTableSpec.LentWeight)
+                Text(
+                    text = "Paid ${MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol, formatMode = formatMode)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        fontWeight = if (!isSettled && entry.totalReturnedMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = paidColor
                 )
-                TableCellText(
-                    text = MoneyUtils.formatAmount(totalPaidMinor, currencySymbol),
-                    color = if (totalPaidMinor > 0L) {
-                        if (directionFilter == PersonDirectionFilter.BORROWED) {
-                            semantic.borrowed
-                        } else {
-                            semantic.settled
-                        }
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = cellFontSize,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(LedgerTableSpec.PaidWeight)
+            }
+
+            // Full wrapping remark (shown only when present)
+            if (entry.loan.note.isNotBlank()) {
+                Text(
+                    text = entry.loan.note,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = if (isSettled) mutedContent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 10.dp)
                 )
-                TableCellText(
-                    text = if (totalRemainingMinor == 0L) {
-                        "NIL"
-                    } else if (showMixedMicroLabels) {
-                        MoneyUtils.formatAmount(kotlin.math.abs(person.netRemainingMinor), currencySymbol)
-                    } else {
-                        MoneyUtils.formatAmount(totalRemainingMinor, currencySymbol)
-                    },
-                    color = when {
-                        totalRemainingMinor == 0L -> semantic.settled
-                        showMixedMicroLabels && person.netRemainingMinor < 0L -> semantic.borrowed
-                        directionFilter == PersonDirectionFilter.BORROWED -> semantic.borrowed
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = cellFontSize,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(LedgerTableSpec.BalWeight)
-                )
-                Box(
-                    modifier = Modifier.weight(LedgerTableSpec.StatusWeight),
-                    contentAlignment = Alignment.Center
-                ) {
-                    StatusBadge(status = totalStatus, compact = true)
-                }
-                if (showMixedMicroLabels && totalRemainingMinor > 0L) {
-                    Text(
-                        text = when {
-                            person.netRemainingMinor > 0L -> "Net owed"
-                            person.netRemainingMinor < 0L -> "Net owe"
-                            else -> "Net even"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(LedgerTableSpec.RemarkWeight)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(LedgerTableSpec.RemarkWeight))
-                }
-                Spacer(modifier = Modifier.width(LedgerTableSpec.MenuWidth))
             }
         }
     }
 }
 
-private data class TableTotals(
-    val amountMinor: Long,
-    val paidMinor: Long,
-    val remainingMinor: Long,
-    val status: LoanStatus
-)
-
 @Composable
-private fun TableHeaderCell(
-    text: String,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    modifier: Modifier = Modifier,
-    textAlign: TextAlign = TextAlign.Start
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = fontSize,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.1).sp
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = textAlign,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
+private fun DirectionBadge(direction: LoanDirection) {
+    val semantic = LentLogColors.semantic
+    val isBorrowed = direction == LoanDirection.BORROWED
+    Surface(
+        color = if (isBorrowed) semantic.borrowedContainer else semantic.settledContainer,
+        contentColor = if (isBorrowed) semantic.onBorrowedContainer else semantic.onSettledContainer,
+        shape = RoundedCornerShape(999.dp)
+    ) {
+        Text(
+            text = direction.shortLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TableCellText(
-    text: String,
-    color: Color,
-    fontWeight: FontWeight,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    textAlign: TextAlign,
-    modifier: Modifier = Modifier
+private fun LedgerSummaryFooterCard(
+    summary: LedgerFooterSummary,
+    currencySymbol: String
 ) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = fontSize,
-            lineHeight = 13.sp,
-            fontWeight = fontWeight,
-            fontFeatureSettings = "tnum"
-        ),
-        color = color,
-        textAlign = textAlign,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
+    val formatMode = LentLogColors.numberFormatMode
+    val semantic = LentLogColors.semantic
+    val isDark = LocalIsDarkTheme.current
+
+    val accentColor = when (summary) {
+        is LedgerFooterSummary.Mixed -> when {
+            summary.status == LoanStatus.SETTLED || summary.netRemainingMinor > 0L -> semantic.settled
+            summary.netRemainingMinor < 0L -> semantic.borrowed
+            else -> MaterialTheme.colorScheme.primary
+        }
+        is LedgerFooterSummary.SingleDirection -> when {
+            summary.remainingMinor == 0L -> semantic.settled
+            summary.direction == LoanDirection.BORROWED -> semantic.borrowed
+            else -> semantic.settled
+        }
+    }
+    val summaryStatus = when (summary) {
+        is LedgerFooterSummary.Mixed -> summary.status
+        is LedgerFooterSummary.SingleDirection -> summary.status
+    }
+    val containerColor = accentColor
+        .copy(alpha = if (isDark) 0.08f else 0.045f)
+        .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
+    val borderColor = accentColor.copy(alpha = if (isDark) 0.34f else 0.28f)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        tonalElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        color = accentColor,
+                        size = Size(width = 4.dp.toPx(), height = size.height)
+                    )
+                }
+                .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Distinct uppercase SUMMARY header with icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Summarize,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "SUMMARY",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.9.sp
+                        ),
+                        color = accentColor
+                    )
+                }
+                StatusBadge(status = summaryStatus)
+            }
+
+            when (summary) {
+                is LedgerFooterSummary.Mixed -> {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Lent ${MoneyUtils.formatCurrency(summary.lentTotalMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Received ${MoneyUtils.formatCurrency(summary.lentReceivedMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (summary.lentReceivedMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (summary.lentReceivedMinor > 0L) {
+                                semantic.settled
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Borrowed ${MoneyUtils.formatCurrency(summary.borrowedTotalMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Paid back ${MoneyUtils.formatCurrency(summary.borrowedPaidBackMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (summary.borrowedPaidBackMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (summary.borrowedPaidBackMinor > 0L) {
+                                semantic.borrowed
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+
+                    val netLabel = when {
+                        summary.netRemainingMinor > 0L -> "Net owed to you"
+                        summary.netRemainingMinor < 0L -> "Net you owe"
+                        summary.status == LoanStatus.SETTLED -> "All settled"
+                        else -> "Even balance"
+                    }
+                    val netValue = if (summary.netRemainingMinor == 0L) {
+                        "NIL"
+                    } else {
+                        MoneyUtils.formatCurrency(
+                            kotlin.math.abs(summary.netRemainingMinor),
+                            currencySymbol,
+                            formatMode = formatMode
+                        )
+                    }
+                    val netColor = when {
+                        summary.status == LoanStatus.SETTLED || summary.netRemainingMinor > 0L -> semantic.settled
+                        summary.netRemainingMinor < 0L -> semantic.borrowed
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = netLabel,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = netColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = netValue,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 17.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = netColor
+                        )
+                    }
+                }
+
+                is LedgerFooterSummary.SingleDirection -> {
+                    val isBorrowed = summary.direction == LoanDirection.BORROWED
+                    val principalLabel = if (isBorrowed) "Borrowed" else "Lent"
+                    val paidLabel = if (isBorrowed) "Paid back" else "Received"
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "$principalLabel ${MoneyUtils.formatCurrency(summary.totalMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$paidLabel ${MoneyUtils.formatCurrency(summary.paidMinor, currencySymbol, formatMode = formatMode)}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (summary.paidMinor > 0L) FontWeight.SemiBold else FontWeight.Normal,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (summary.paidMinor > 0L) {
+                                if (isBorrowed) semantic.borrowed else semantic.settled
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+
+                    val totalLabel = if (summary.remainingMinor == 0L) "All settled" else "Balance left"
+                    val totalColor = when {
+                        summary.remainingMinor == 0L -> semantic.settled
+                        isBorrowed -> semantic.borrowed
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = totalLabel,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (summary.remainingMinor == 0L || isBorrowed) totalColor else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (summary.remainingMinor == 0L) {
+                                "NIL"
+                            } else {
+                                MoneyUtils.formatCurrency(summary.remainingMinor, currencySymbol, formatMode = formatMode)
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 17.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = totalColor
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1454,6 +1546,7 @@ private fun PersonRepaymentsCard(
     onEdit: (PersonRepaymentItem) -> Unit,
     onDelete: (PersonRepaymentItem) -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
 
     Surface(
@@ -1481,7 +1574,7 @@ private fun PersonRepaymentsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol)} $verb",
+                            text = "${MoneyUtils.formatCurrency(item.repayment.amountMinor, currencySymbol, formatMode = formatMode)} $verb",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
@@ -1549,6 +1642,7 @@ private fun EntryDetailSheet(
     onEditRepayment: (RepaymentRecord) -> Unit,
     onDeleteRepayment: (RepaymentRecord) -> Unit
 ) {
+    val formatMode = LentLogColors.numberFormatMode
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val semantic = LentLogColors.semantic
     val isSettled = entry.status == LoanStatus.SETTLED
@@ -1609,11 +1703,11 @@ private fun EntryDetailSheet(
                     ) {
                         EntryMetaRow(
                             if (isBorrowed) "Borrowed" else "Lent",
-                            MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol)
+                            MoneyUtils.formatCurrency(entry.loan.amountMinor, currencySymbol, formatMode = formatMode)
                         )
                         EntryMetaRow(
                             "Paid",
-                            MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol),
+                            MoneyUtils.formatCurrency(entry.totalReturnedMinor, currencySymbol, formatMode = formatMode),
                             valueColor = if (entry.totalReturnedMinor > 0L) {
                                 if (isBorrowed) semantic.borrowed else semantic.settled
                             } else {
@@ -1625,7 +1719,7 @@ private fun EntryDetailSheet(
                             if (entry.remainingMinor == 0L) {
                                 "NIL"
                             } else {
-                                MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol)
+                                MoneyUtils.formatCurrency(entry.remainingMinor, currencySymbol, formatMode = formatMode)
                             },
                             valueColor = when {
                                 entry.status == LoanStatus.SETTLED -> semantic.settled
@@ -1709,7 +1803,7 @@ private fun EntryDetailSheet(
                                     }
                                     Text(
                                         text = "${if (isBorrowed) "−" else "+"}${
-                                            MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol)
+                                            MoneyUtils.formatCurrency(repayment.amountMinor, currencySymbol, formatMode = formatMode)
                                         }",
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontWeight = FontWeight.SemiBold,

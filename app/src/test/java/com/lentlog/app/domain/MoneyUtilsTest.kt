@@ -45,4 +45,26 @@ class MoneyUtilsTest {
         assertEquals("1500.50", MoneyUtils.minorToPlainInput(150050L))
         assertEquals("0.05", MoneyUtils.minorToPlainInput(5L))
     }
+
+    @Test
+    fun formatsAccordingToNumberFormatMode() {
+        // AUTO: Indian for ₹, International for all other currencies
+        assertEquals("₹1,25,000", MoneyUtils.formatCurrency(125_000_00L, "₹", formatMode = NumberFormatMode.AUTO))
+        assertEquals("$125,000", MoneyUtils.formatCurrency(125_000_00L, "$", formatMode = NumberFormatMode.AUTO))
+
+        // INDIAN forces Indian grouping even for non-₹ currencies
+        assertEquals("$1,25,000", MoneyUtils.formatCurrency(125_000_00L, "$", formatMode = NumberFormatMode.INDIAN))
+        assertEquals("€10,00,000.50", MoneyUtils.formatCurrency(1_000_000_50L, "€", formatMode = NumberFormatMode.INDIAN))
+
+        // INTERNATIONAL forces 3-digit grouping even for ₹
+        assertEquals("₹125,000", MoneyUtils.formatCurrency(125_000_00L, "₹", formatMode = NumberFormatMode.INTERNATIONAL))
+        assertEquals("₹1,000,000.50", MoneyUtils.formatCurrency(1_000_000_50L, "₹", formatMode = NumberFormatMode.INTERNATIONAL))
+
+        // Negative, zero, and decimal edge cases
+        assertEquals("−₹1,25,000", MoneyUtils.formatCurrency(-125_000_00L, "₹", formatMode = NumberFormatMode.INDIAN))
+        assertEquals("−₹125,000", MoneyUtils.formatCurrency(-125_000_00L, "₹", formatMode = NumberFormatMode.INTERNATIONAL))
+        assertEquals("₹0", MoneyUtils.formatCurrency(0L, "₹", formatMode = NumberFormatMode.INTERNATIONAL))
+        assertEquals("1,00,000.50", MoneyUtils.formatAmount(100_000_50L, "$", formatMode = NumberFormatMode.INDIAN))
+        assertEquals("100,000.50", MoneyUtils.formatAmount(100_000_50L, "₹", formatMode = NumberFormatMode.INTERNATIONAL))
+    }
 }
