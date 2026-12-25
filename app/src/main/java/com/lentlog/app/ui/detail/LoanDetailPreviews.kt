@@ -146,14 +146,14 @@ private fun sampleMixedLedgerPerson(): PersonSummary {
         todayEpochDay = previewToday
     )
 
-    val borrowedPendingNextYear = LoanCalculations.calculateLoanSummary(
+    val dec23WithRemark = LoanCalculations.calculateLoanSummary(
         loan = LoanRecord(
             id = 13L,
             personName = "Mari",
             amountMinor = 25_000_00L, // ₹25,000
-            lentDateEpochDay = LocalDate.of(2026, 12, 22).toEpochDay(),
+            lentDateEpochDay = LocalDate.of(2026, 12, 23).toEpochDay(),
             dueDateEpochDay = LocalDate.of(2027, 1, 30).toEpochDay(), // Due 30 Jan 2027
-            note = "Emergency car service and tyre replacement bill",
+            note = "Car service bill",
             direction = LoanDirection.BORROWED,
             createdAtEpochMillis = 5_000L
         ),
@@ -161,8 +161,23 @@ private fun sampleMixedLedgerPerson(): PersonSummary {
         todayEpochDay = previewToday
     )
 
+    val dec24NoRemark = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 14L,
+            personName = "Mari",
+            amountMinor = 5_000_00L, // ₹5,000
+            lentDateEpochDay = LocalDate.of(2026, 12, 24).toEpochDay(),
+            dueDateEpochDay = null,
+            note = "", // No remark -> should match 23 Dec's height cleanly
+            direction = LoanDirection.LENT,
+            createdAtEpochMillis = 6_000L
+        ),
+        repayments = emptyList(),
+        todayEpochDay = previewToday
+    )
+
     return LoanCalculations.groupByPerson(
-        listOf(settledEntry, largeLentOverdue, borrowedPendingNextYear)
+        listOf(settledEntry, largeLentOverdue, dec23WithRemark, dec24NoRemark)
     ).first()
 }
 

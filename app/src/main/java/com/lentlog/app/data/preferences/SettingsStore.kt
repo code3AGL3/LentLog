@@ -43,6 +43,7 @@ data class UserSettings(
     val hasCompletedSetup: Boolean = false,
     val appLockEnabled: Boolean = false,
     val appLockTimeoutSeconds: Int = 0,
+    val blurInRecents: Boolean = true,
     val lastSeenVersionCode: Int = 0,
     val lastSeenVersionName: String? = null,
     val lastSeenChangelogVersion: String? = null
@@ -73,6 +74,7 @@ class SettingsStore(private val context: Context) {
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
+        val BLUR_IN_RECENTS = booleanPreferencesKey("blur_in_recents")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val LAST_SEEN_VERSION_NAME = stringPreferencesKey("last_seen_version_name")
         val LAST_SEEN_CHANGELOG_VERSION = stringPreferencesKey("last_seen_changelog_version")
@@ -93,6 +95,7 @@ class SettingsStore(private val context: Context) {
             hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
             appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
             appLockTimeoutSeconds = prefs[Keys.APP_LOCK_TIMEOUT_SECONDS] ?: 0,
+            blurInRecents = prefs[Keys.BLUR_IN_RECENTS] ?: true,
             lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
             lastSeenVersionName = prefs[Keys.LAST_SEEN_VERSION_NAME],
             lastSeenChangelogVersion = prefs[Keys.LAST_SEEN_CHANGELOG_VERSION]
@@ -138,6 +141,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAppLockTimeoutSeconds(seconds: Int) {
         context.settingsDataStore.edit { it[Keys.APP_LOCK_TIMEOUT_SECONDS] = seconds }
+    }
+
+    suspend fun setBlurInRecents(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.BLUR_IN_RECENTS] = enabled }
     }
 
     suspend fun markVersionSeen(versionCode: Int, versionName: String) {

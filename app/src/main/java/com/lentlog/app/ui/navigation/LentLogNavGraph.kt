@@ -276,6 +276,7 @@ fun LentLogNavGraph(
                 onNotificationPermissionDenied = viewModel::notifyPermissionDenied,
                 onToggleAppLock = viewModel::setAppLockEnabled,
                 onSelectAppLockTimeout = viewModel::setAppLockTimeoutSeconds,
+                onToggleBlurInRecents = viewModel::setBlurInRecents,
                 onExportBackup = { format, uri ->
                     viewModel.exportBackup(context.contentResolver, uri, format)
                 },

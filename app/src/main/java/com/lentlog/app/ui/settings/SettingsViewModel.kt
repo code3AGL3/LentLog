@@ -98,6 +98,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setBlurInRecents(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setBlurInRecents(enabled)
+        }
+    }
+
     fun setRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setRemindersEnabled(enabled)

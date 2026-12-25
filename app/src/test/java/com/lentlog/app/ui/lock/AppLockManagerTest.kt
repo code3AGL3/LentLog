@@ -85,8 +85,11 @@ class AppLockManagerTest {
         )
 
         AppLockManager.clearSuppress()
+        assertFalse(AppLockManager.isSuppressPending())
         AppLockManager.suppressNextExternalLaunch()
+        assertTrue(AppLockManager.isSuppressPending())
         assertTrue(AppLockManager.consumeSuppressAppLock())
+        assertFalse(AppLockManager.isSuppressPending())
         assertFalse(AppLockManager.consumeSuppressAppLock())
 
         AppLockManager.suppressNextExternalLaunch()
@@ -103,8 +106,12 @@ class AppLockManagerTest {
         // App lock on and focused while unlocked -> never blur (keeps normal screenshots working)
         assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = true))
 
-        // App lock on and unfocused -> blur in Recents
-        assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = false))
+        // App lock on and unfocused -> blur in Recents when toggle is on
+        assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = false, blurInRecentsEnabled = true))
+
+        // Toggle off -> never show legacy overlay even when unfocused or locked
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = false, hasWindowFocus = false, blurInRecentsEnabled = false))
+        assertFalse(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = true, hasWindowFocus = false, blurInRecentsEnabled = false))
 
         // Locked and unfocused -> blur in Recents
         assertTrue(AppLockManager.shouldShowRecentsPrivacy(appLockEnabled = true, isLocked = true, hasWindowFocus = false))
@@ -115,10 +122,11 @@ class AppLockManagerTest {
     }
 
     @Test
-    fun shouldBlurUnlockedContentOnlyWhenAppLockEnabledObscuredAndUnlocked() {
+    fun shouldBlurUnlockedContentOnlyWhenAppLockEnabledObscuredUnlockedAndToggleOn() {
         assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = false, isLocked = false, isWindowObscured = true))
         assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = false))
-        assertTrue(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = true))
+        assertTrue(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = true, blurInRecentsEnabled = true))
+        assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = true, blurInRecentsEnabled = false))
         // Never blur AppLockScreen (even when BiometricPrompt obscures window focus)
         assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = true, isWindowObscured = true))
         assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = true, isWindowObscured = false))

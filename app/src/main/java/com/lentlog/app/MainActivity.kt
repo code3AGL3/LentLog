@@ -80,7 +80,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.2"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.7-test.3"
 
         val container = (application as LentLogApp).container
 
@@ -120,7 +120,7 @@ class MainActivity : FragmentActivity() {
             }
 
             // Cover cold start where DataStore emits slightly after onResume().
-            LaunchedEffect(settings.appLockEnabled, isLocked, isWindowObscured) {
+            LaunchedEffect(settings.appLockEnabled, settings.blurInRecents, isLocked, isWindowObscured) {
                 if (settings.appLockEnabled && isLocked && !autoPromptAttemptedForCurrentLock) {
                     scheduleAutoUnlockPrompt()
                 }
@@ -186,7 +186,8 @@ class MainActivity : FragmentActivity() {
                 AppLockManager.shouldBlurUnlockedContent(
                     appLockEnabled = settings.appLockEnabled,
                     isLocked = isLocked,
-                    isWindowObscured = isWindowObscured
+                    isWindowObscured = isWindowObscured,
+                    blurInRecentsEnabled = settings.blurInRecents
                 )
 
             LentLogTheme(
@@ -252,18 +253,27 @@ class MainActivity : FragmentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        isWindowObscured = true
-        updateRecentsPrivacy()
+        if (latestSettings?.blurInRecents == true && !AppLockManager.isSuppressPending()) {
+            isWindowObscured = true
+            updateRecentsPrivacy()
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        isWindowObscured = true
-        updateRecentsPrivacy()
+        if (latestSettings?.blurInRecents == true && !AppLockManager.isSuppressPending()) {
+            isWindowObscured = true
+            updateRecentsPrivacy()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // Intentionally do NOT engage Recents blur on hasFocus == false: floating screenshot and
+        // scroll-capture toolbars steal window focus without leaving the app and would blur
+        // stitched long screenshots. Blur is instead triggered on onUserLeaveHint(), onPause(),
+        // onStop(), and moveTaskToBackWithBlur(). Note: some launchers may snapshot quickly on
+        // swipe-to-Recents before onPause() completes.
         if (hasFocus) {
             cancelPendingExitCallback()
             if (AppLockManager.shouldClearWindowObscured(
@@ -274,10 +284,8 @@ class MainActivity : FragmentActivity() {
             ) {
                 isWindowObscured = false
             }
-        } else {
-            isWindowObscured = true
+            updateRecentsPrivacy()
         }
-        updateRecentsPrivacy()
     }
 
     override fun onStart() {
@@ -303,14 +311,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         cancelPendingExitCallback()
         AppLockManager.clearSuppress()
-        if (AppLockManager.shouldClearWindowObscured(
-                hasWindowFocus = hasWindowFocus(),
-                isResumed = true,
-                isExitingToBackground = isExitingToBackground
-            )
-        ) {
-            isWindowObscured = false
-        }
+        isWindowObscured = false
         if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
             scheduleAutoUnlockPrompt()
         }
@@ -323,6 +324,10 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             lastStopWasSuppressed = suppressLock
             backgroundedAtElapsedMillis = if (suppressLock) null else SystemClock.elapsedRealtime()
+            if (latestSettings?.blurInRecents == true && !suppressLock) {
+                isWindowObscured = true
+                updateRecentsPrivacy()
+            }
         }
     }
 
@@ -343,8 +348,8 @@ class MainActivity : FragmentActivity() {
     private fun moveTaskToBackWithBlur() {
         if (isFinishing || isDestroyed || isExitingToBackground) return
 
-        // When App Lock is off, exit to Home immediately without adding a frame delay.
-        if (latestSettings?.appLockEnabled != true) {
+        // When App Lock or Blur in Recents is off, exit to Home immediately without adding a frame delay.
+        if (latestSettings?.appLockEnabled != true || latestSettings?.blurInRecents != true) {
             moveTaskToBack(true)
             return
         }
@@ -406,12 +411,14 @@ class MainActivity : FragmentActivity() {
     private fun updateRecentsPrivacy() {
         if (isDestroyed) return
         val appLockEnabled = latestSettings?.appLockEnabled == true
+        val blurInRecentsEnabled = latestSettings?.blurInRecents ?: true
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val shouldBlur = AppLockManager.shouldBlurUnlockedContent(
                 appLockEnabled = appLockEnabled,
                 isLocked = isLocked,
-                isWindowObscured = isWindowObscured
+                isWindowObscured = isWindowObscured,
+                blurInRecentsEnabled = blurInRecentsEnabled
             )
             val decorView = window.peekDecorView() ?: return
             runCatching {
@@ -427,7 +434,8 @@ class MainActivity : FragmentActivity() {
             val shouldMask = AppLockManager.shouldShowRecentsPrivacy(
                 appLockEnabled = appLockEnabled,
                 isLocked = isLocked,
-                hasWindowFocus = !isWindowObscured
+                hasWindowFocus = !isWindowObscured,
+                blurInRecentsEnabled = blurInRecentsEnabled
             )
             privacyOverlay?.alpha = if (shouldMask) 1f else 0f
         }

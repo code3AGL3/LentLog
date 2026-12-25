@@ -13,6 +13,18 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.7-test.3",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Added a \"Blur in Recents\" toggle in Settings → Security so you can keep Recents privacy blur on or turn it off temporarily for long screenshots.",
+                "Visually distinct SUMMARY card in the person ledger with tinted surface, crisp border, left accent strip, and larger rollup total."
+            ),
+            fixes = listOf(
+                "Stopped Recents privacy blur from firing when floating screenshot or scroll-capture toolbars take window focus.",
+                "Gave stacked ledger entry cards a uniform minimum height so cards with 0 or 1 remark line align cleanly without clipping longer remarks."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.7-test.2",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

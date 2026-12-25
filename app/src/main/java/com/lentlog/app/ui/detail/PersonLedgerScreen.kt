@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ShareCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Summarize
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
@@ -75,7 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +111,7 @@ import com.lentlog.app.ui.editor.LoanEditorSheet
 import com.lentlog.app.ui.editor.RecordRepaymentSheet
 import com.lentlog.app.ui.lock.AppLockManager
 import com.lentlog.app.ui.theme.LentLogColors
+import com.lentlog.app.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -590,6 +596,8 @@ fun PersonLedgerScreen(
                         }
 
                         if (footerSummary != null) {
+                            // 10.dp Column spacing + 6.dp spacer = 16.dp separation from entry cards.
+                            Spacer(modifier = Modifier.height(6.dp))
                             LedgerSummaryFooterCard(
                                 summary = footerSummary,
                                 currencySymbol = uiState.currencySymbol
@@ -1035,6 +1043,12 @@ private fun PersonLedgerSummaryCard(
     }
 }
 
+// Exact height of a standard 4-line entry card at fontScale = 1.0f:
+// 12dp top + 40dp top row (IconButton) + 8dp + 22dp badge row + 8dp + 16dp amount row +
+// 8dp + 18dp 1-line remark + 14dp bottom = 146dp. Uses heightIn(min = ...) so wrapping remarks,
+// narrow FlowRow wraps, and larger font scales expand naturally with zero clipping.
+private val LedgerEntryCardMinHeight = 146.dp
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LedgerEntryCard(
@@ -1113,7 +1127,9 @@ private fun LedgerEntryCard(
 
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = LedgerEntryCardMinHeight),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp
@@ -1248,6 +1264,7 @@ private fun DirectionBadge(direction: LoanDirection) {
             text = direction.shortLabel,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             maxLines = 1,
@@ -1265,37 +1282,79 @@ private fun LedgerSummaryFooterCard(
 ) {
     val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
+    val isDark = LocalIsDarkTheme.current
+
+    val accentColor = when (summary) {
+        is LedgerFooterSummary.Mixed -> when {
+            summary.status == LoanStatus.SETTLED || summary.netRemainingMinor > 0L -> semantic.settled
+            summary.netRemainingMinor < 0L -> semantic.borrowed
+            else -> MaterialTheme.colorScheme.primary
+        }
+        is LedgerFooterSummary.SingleDirection -> when {
+            summary.remainingMinor == 0L -> semantic.settled
+            summary.direction == LoanDirection.BORROWED -> semantic.borrowed
+            else -> semantic.settled
+        }
+    }
+    val summaryStatus = when (summary) {
+        is LedgerFooterSummary.Mixed -> summary.status
+        is LedgerFooterSummary.SingleDirection -> summary.status
+    }
+    val containerColor = accentColor
+        .copy(alpha = if (isDark) 0.08f else 0.045f)
+        .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
+    val borderColor = accentColor.copy(alpha = if (isDark) 0.34f else 0.28f)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 1.dp
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        tonalElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .drawBehind {
+                    drawRect(
+                        color = accentColor,
+                        size = Size(width = 4.dp.toPx(), height = size.height)
+                    )
+                }
+                .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Distinct uppercase SUMMARY header with icon
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Summarize,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "SUMMARY",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.9.sp
+                        ),
+                        color = accentColor
+                    )
+                }
+                StatusBadge(status = summaryStatus)
+            }
+
             when (summary) {
                 is LedgerFooterSummary.Mixed -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Summary",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        StatusBadge(status = summary.status)
-                    }
-
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1352,7 +1411,7 @@ private fun LedgerSummaryFooterCard(
                         )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
 
                     val netLabel = when {
                         summary.netRemainingMinor > 0L -> "Net owed to you"
@@ -1370,7 +1429,7 @@ private fun LedgerSummaryFooterCard(
                         )
                     }
                     val netColor = when {
-                        summary.netRemainingMinor == 0L -> semantic.settled
+                        summary.status == LoanStatus.SETTLED || summary.netRemainingMinor > 0L -> semantic.settled
                         summary.netRemainingMinor < 0L -> semantic.borrowed
                         else -> MaterialTheme.colorScheme.onSurface
                     }
@@ -1386,14 +1445,14 @@ private fun LedgerSummaryFooterCard(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = netColor,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = netValue,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.sp,
+                                fontSize = 17.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
@@ -1404,24 +1463,8 @@ private fun LedgerSummaryFooterCard(
 
                 is LedgerFooterSummary.SingleDirection -> {
                     val isBorrowed = summary.direction == LoanDirection.BORROWED
-                    val title = if (isBorrowed) "Total borrowed" else "Total lent"
+                    val principalLabel = if (isBorrowed) "Borrowed" else "Lent"
                     val paidLabel = if (isBorrowed) "Paid back" else "Received"
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        StatusBadge(status = summary.status)
-                    }
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -1429,7 +1472,7 @@ private fun LedgerSummaryFooterCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Total ${MoneyUtils.formatCurrency(summary.totalMinor, currencySymbol, formatMode = formatMode)}",
+                            text = "$principalLabel ${MoneyUtils.formatCurrency(summary.totalMinor, currencySymbol, formatMode = formatMode)}",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontSize = 13.sp,
                                 fontFeatureSettings = "tnum"
@@ -1451,7 +1494,14 @@ private fun LedgerSummaryFooterCard(
                         )
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+
+                    val totalLabel = if (summary.remainingMinor == 0L) "All settled" else "Balance left"
+                    val totalColor = when {
+                        summary.remainingMinor == 0L -> semantic.settled
+                        isBorrowed -> semantic.borrowed
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1459,12 +1509,12 @@ private fun LedgerSummaryFooterCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (summary.remainingMinor == 0L) "All settled" else "Balance left",
+                            text = totalLabel,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (summary.remainingMinor == 0L || isBorrowed) totalColor else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1475,15 +1525,11 @@ private fun LedgerSummaryFooterCard(
                                 MoneyUtils.formatCurrency(summary.remainingMinor, currencySymbol, formatMode = formatMode)
                             },
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.sp,
+                                fontSize = 17.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = when {
-                                summary.remainingMinor == 0L -> semantic.settled
-                                isBorrowed -> semantic.borrowed
-                                else -> MaterialTheme.colorScheme.onSurface
-                            }
+                            color = totalColor
                         )
                     }
                 }
