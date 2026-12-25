@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.8-test.2",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Moved polite reminder out of the Share menu into a slim, clearly labeled button inside the top balance card (\"Send polite reminder\", \"Send balance note\", or \"Send thank-you note\")."
+            ),
+            fixes = listOf(
+                "Removed the contact name picker from Add / Edit Entry."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.8-test.1",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

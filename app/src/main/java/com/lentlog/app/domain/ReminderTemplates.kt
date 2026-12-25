@@ -14,6 +14,16 @@ enum class ReminderTone(val label: String) {
  */
 object ReminderTemplates {
 
+    /**
+     * Returns the calm, direction-aware label for the reminder/note action button
+     * inside the top balance card of the person ledger screen.
+     */
+    fun actionButtonLabel(netRemainingMinor: Long): String = when {
+        netRemainingMinor > 0L -> "Send polite reminder"
+        netRemainingMinor < 0L -> "Send balance note"
+        else -> "Send thank-you note"
+    }
+
     fun generate(
         person: PersonSummary,
         tone: ReminderTone,

@@ -319,6 +319,168 @@ private fun PersonLedgerDarkPreview() {
     }
 }
 
+private fun sampleYouOwePerson(): PersonSummary {
+    val borrowed = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 21L,
+            personName = "Rohan",
+            amountMinor = 4_500_00L,
+            lentDateEpochDay = LocalDate.of(2026, 12, 18).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2026, 12, 30).toEpochDay(),
+            note = "Dinner split and cab fare",
+            direction = LoanDirection.BORROWED,
+            createdAtEpochMillis = 1_000L
+        ),
+        repayments = listOf(
+            RepaymentRecord(
+                id = 301L,
+                loanId = 21L,
+                amountMinor = 1_000_00L,
+                dateEpochDay = LocalDate.of(2026, 12, 20).toEpochDay(),
+                note = "UPI partial",
+                createdAtEpochMillis = 2_000L
+            )
+        ),
+        todayEpochDay = previewToday
+    )
+    return LoanCalculations.groupByPerson(listOf(borrowed)).first()
+}
+
+private fun sampleSettledPerson(): PersonSummary {
+    val settled = LoanCalculations.calculateLoanSummary(
+        loan = LoanRecord(
+            id = 31L,
+            personName = "Neha",
+            amountMinor = 2_000_00L,
+            lentDateEpochDay = LocalDate.of(2026, 12, 10).toEpochDay(),
+            dueDateEpochDay = LocalDate.of(2026, 12, 18).toEpochDay(),
+            note = "Concert tickets",
+            direction = LoanDirection.LENT,
+            createdAtEpochMillis = 1_000L
+        ),
+        repayments = listOf(
+            RepaymentRecord(
+                id = 401L,
+                loanId = 31L,
+                amountMinor = 2_000_00L,
+                dateEpochDay = LocalDate.of(2026, 12, 17).toEpochDay(),
+                note = "Paid in full",
+                createdAtEpochMillis = 2_000L
+            )
+        ),
+        todayEpochDay = previewToday
+    )
+    return LoanCalculations.groupByPerson(listOf(settled)).first()
+}
+
+@Preview(
+    name = "Person Ledger You Owe 360dp - Light",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_NO
+)
+@Composable
+private fun PersonLedgerYouOweLightPreview() {
+    LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleYouOwePerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger You Owe 360dp - Dark",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun PersonLedgerYouOweDarkPreview() {
+    LentLogTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleYouOwePerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Rohan"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger Settled 360dp - Light",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_NO
+)
+@Composable
+private fun PersonLedgerSettledLightPreview() {
+    LentLogTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleSettledPerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Neha"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
+@Preview(
+    name = "Person Ledger Settled 360dp - Dark",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun PersonLedgerSettledDarkPreview() {
+    LentLogTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+        PersonLedgerScreen(
+            uiState = PersonLedgerUiState(
+                person = sampleSettledPerson(),
+                currencySymbol = "₹",
+                borrowerSuggestions = listOf("Mari", "Neha"),
+                todayEpochDay = previewToday,
+                isLoading = false
+            ),
+            onNavigateBack = {},
+            onSaveLoan = { _, _, _, _, _, _, _ -> },
+            onDeleteLoan = {},
+            onSaveRepayment = { _, _, _, _, _ -> },
+            onSaveSplitRepayments = { _, _, _ -> },
+            onDeleteRepayment = {}
+        )
+    }
+}
+
 @Preview(
     name = "Record Return Sheet - Keyboard Height",
     showBackground = true,

@@ -402,25 +402,6 @@ fun PersonLedgerScreen(
                                             }
                                         }
                                     )
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (person.netRemainingMinor == 0L) "Balance note" else "Polite reminder"
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.ChatBubbleOutline,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            showShareMenu = false
-                                            showReminderSheet = true
-                                        }
-                                    )
                                 }
                             }
                         }
@@ -501,7 +482,8 @@ fun PersonLedgerScreen(
                             repaymentInitialLoanId = targetList.firstOrNull()?.loan?.id
                                 ?: person.unpaidEntriesOldestFirst.firstOrNull()?.loan?.id
                             showRepaymentSheet = true
-                        }
+                        },
+                        onOpenReminderSheet = { showReminderSheet = true }
                     )
                 }
 
@@ -1084,7 +1066,8 @@ private fun PersonLedgerSummaryCard(
     person: PersonSummary,
     currencySymbol: String,
     onAddEntry: () -> Unit,
-    onRecordReturn: () -> Unit
+    onRecordReturn: () -> Unit,
+    onOpenReminderSheet: () -> Unit
 ) {
     val formatMode = LentLogColors.numberFormatMode
     val semantic = LentLogColors.semantic
@@ -1314,6 +1297,57 @@ private fun PersonLedgerSummaryCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val hasNetBalance = person.netRemainingMinor != 0L
+            val reminderLabel = ReminderTemplates.actionButtonLabel(person.netRemainingMinor)
+            Surface(
+                onClick = onOpenReminderSheet,
+                shape = RoundedCornerShape(12.dp),
+                color = if (hasNetBalance) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    Color.Transparent
+                },
+                contentColor = if (hasNetBalance) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                border = if (hasNetBalance) {
+                    null
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = reminderLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

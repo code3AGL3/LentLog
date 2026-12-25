@@ -1,5 +1,6 @@
 package com.lentlog.app.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +9,13 @@ import java.time.LocalDate
 class ReminderTemplatesTest {
 
     private val today = LocalDate.of(2026, 12, 25).toEpochDay()
+
+    @Test
+    fun actionButtonLabelMatchesNetBalanceDirection() {
+        assertEquals("Send polite reminder", ReminderTemplates.actionButtonLabel(1_000_00L))
+        assertEquals("Send balance note", ReminderTemplates.actionButtonLabel(-1_000_00L))
+        assertEquals("Send thank-you note", ReminderTemplates.actionButtonLabel(0L))
+    }
 
     private fun entry(
         id: Long,
