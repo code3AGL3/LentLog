@@ -1,6 +1,13 @@
 # LentLog
 
-A clean, minimal, offline-first Android app for tracking money you've lent and partial or full repayments — with no backend, no login, no cloud sync, no analytics, and no ads.
+A clean, minimal, offline-first Android app for tracking money you've lent and borrowed — along with partial or full repayments — with no backend, no login, no cloud sync, no analytics, and no ads.
+
+## Download
+
+Get the latest signed APK from [GitHub Releases](https://github.com/code3AGL3/LentLog/releases) (current version: **`v0.1.7`**).
+
+- You can also track releases and receive update alerts directly in **Obtainium** using this repository URL.
+- **Upgrading:** Signed releases use the same package name (`com.lentlog.app`) and signing key so updates install in place. Exporting a quick JSON backup from **Settings** before updating is still recommended.
 
 ## Screenshots
 
@@ -11,21 +18,43 @@ A clean, minimal, offline-first Android app for tracking money you've lent and p
 </p>
 
 ## Features
-- **Overview Dashboard**: Summary card displaying Total Pending, Total Returned, and Overdue count, paired with a search bar and segmented filter chips (**Pending**, **Overdue**, **Settled**).
-- **Add & Edit Loans**: Modal bottom sheet with borrower-name autocomplete from previous entries, exact currency input, lent date picker, optional expected return date picker, optional note, and inline validation.
-- **Partial & Full Repayments**: Detail screen showing running balance, repayment progress indicator, and chronological history of every return. Status automatically moves to **Settled** at zero balance and reopens to **Pending** or **Overdue** if a repayment is edited or deleted.
-- **Quick Row Actions**: Three-dot (`⋮`) overflow menus on loan rows (**Record Return**, **Edit**, **Delete**) and repayment entries (**Edit**, **Delete**) with confirmation dialogs.
-- **Minimal Settings**: Currency selector (`₹`, `$`, `€`, `£`, `¥`, `A$`, `C$`), Light / Dark / System theme, Material You dynamic color toggle (Android 12+), SAF JSON & CSV backup export/restore (Merge or Replace), and optional daily WorkManager due-date notifications (requests notification permission only when enabled).
+
+- **Two-Way Tracking (`I Lent` / `I Borrowed`)**: Track both money owed to you and money you owe others under a single net balance per person, with direction filters (**All**, **I Lent**, **I Borrowed**) and status filters (**Pending**, **Overdue**, **Settled**).
+- **Overview Dashboard & Smart Search**: Net balance summary card showing **To receive**, **To pay**, and **Overdue** count, paired with search across **names, remarks, and amounts** (ignores currency symbols and commas, and displays a subtle match hint when matched by remark or amount).
+- **Add & Edit Entries**: Modal bottom sheet with direction selector (`I Lent` / `I Borrowed`, locked once repayments are attached), name autocomplete from previous entries, exact currency input, loan date picker, optional due date picker with quick chips (**+7d**, **+15d**, **+30d**, **+1 month**, **Clear**), optional remark, and inline validation.
+- **Person Ledger & Stacked Entry Cards**: Readable, equal-height stacked entry cards (no clipping on large amounts, full due dates, or long remarks), a distinct **SUMMARY** card that keeps mixed `Lent` and `Borrowed` totals separate above the net balance, running balance and progress indicator, direction-scoped **Record return** (specific entry or oldest-first auto-split), and chronological repayment history. Status automatically moves to **Settled** at zero balance and reopens to **Pending** or **Overdue** if a repayment is edited or deleted.
+- **Offline PDF Statements & Text Summaries**: Generate clean A4 **PDF statements** per person completely offline (**Share PDF statement** or **Save PDF copy**), plus a plain-text balance summary share option.
+- **Quick Actions**: Three-dot (`⋮`) overflow menus on entry cards and repayment entries (**Edit**, **Delete**) with confirmation dialogs.
+- **Security & Privacy**: Optional **Biometric / Device PIN App Lock** (**Immediately**, **1 min**, or **5 min** auto-lock) that preserves your exact open screen and scroll position after unlocking, plus a **Hide in Recents** toggle in **Settings → Security** that hides balances in Recent Apps while keeping normal and long screenshots clear (Android 13+ uses `setRecentsScreenshotEnabled`; older versions fall back to an opaque overlay).
+- **Backup & Restore**: SAF **JSON** and **CSV** export/restore with atomic transactions and a **Restore Preview** dialog before overwriting local data. Older backups from `v0.1.0` and `v0.1.1` restore directly (legacy entries import as **I Lent**). CSV exports keep raw ungrouped numbers for clean spreadsheet compatibility.
+- **Settings, Number Formatting & Reminders**: Currency selector (`₹`, `$`, `€`, `£`, `¥`, `A$`, `C$`), **Number format toggle** (**Auto**, **Indian** `1,00,000`, **International** `100,000`) applied live across screens, text summaries, PDF statements, and notifications, Light / Dark / System theme, Material You dynamic color toggle (Android 12+), and optional daily WorkManager due-date notifications.
+- **What's New & Offline Error Logs**: One-time **What's New** sheet after each app update plus full version history in **Settings**, and a local-only **Error logs** viewer (capped at 15 entries with copy, share, and clear — never stores names, remarks, amounts, or backup contents).
+
+## Privacy & Permissions
+
+- **Zero `INTERNET` permission** — LentLog cannot send data anywhere.
+- **Local biometric permission only** (`USE_BIOMETRIC`) when using optional App Lock.
+- **Notification permission** is requested only when you enable due-date reminders.
 
 ## Tech Stack
-- Kotlin, Jetpack Compose, Material 3 (edge-to-edge)
+
+- Kotlin, Jetpack Compose, Material 3 (edge-to-edge), Navigation Compose (`targetSdk = 36`)
 - MVVM (`ViewModel` + `StateFlow` + `Repository`)
-- Room (SQLite) with integer minor units (`Long` paise/cents) for exact monetary math
+- Room (SQLite) with explicit non-destructive migrations and integer minor units (`Long` paise/cents) for exact monetary math
 - DataStore Preferences, WorkManager, Kotlinx Serialization
-- GitHub Actions CI (`.github/workflows/build-apk.yml`) running unit tests and uploading `app-debug.apk`
+- AndroidX Biometric (`1.1.0`), AndroidX Fragment (`1.9.2`), native `PdfDocument` + `FileProvider`
+- GitHub Actions CI (`.github/workflows/build-apk.yml`) running unit tests, building & signature-verifying debug APKs (`LentLog-debug-apk`), and publishing signed release APKs on `v*` tags
 
 ## Build & Test
+
 ```bash
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 ```
+
+Debug builds install side by side with the release app as **LentLog Test** (`com.lentlog.app.test`) with `TEST`-badged icons and logos from `app/src/debug/res/`, keeping live data separate.
+
+## License
+
+Licensed under the [MIT License](LICENSE). Copyright (c) 2026 `code3AGL3`.
+
