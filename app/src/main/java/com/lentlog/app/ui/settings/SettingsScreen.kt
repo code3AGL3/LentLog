@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Replay
@@ -46,8 +48,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,7 +60,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -65,12 +73,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import com.lentlog.app.data.preferences.APP_LOCK_TIMEOUT_OPTIONS
 import com.lentlog.app.data.preferences.SUPPORTED_CURRENCIES
 import com.lentlog.app.data.preferences.ThemeMode
 import com.lentlog.app.ui.components.LentLogLogo
-import com.lentlog.app.ui.theme.LauncherIconManager
+import com.lentlog.app.ui.lock.AppLockManager
+import com.lentlog.app.ui.lock.AuthAvailability
 import com.lentlog.app.ui.theme.LentLogColors
 import com.lentlog.app.worker.NotificationHelper
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,11 +100,15 @@ fun SettingsScreen(
     onConfirmImport: (replaceExisting: Boolean) -> Unit,
     onDismissImport: () -> Unit,
     onStatusMessageShown: () -> Unit,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onSelectAppLockTimeout: (Int) -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
     onReplaySetup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val versionName = remember(context) {
         runCatching {
@@ -314,6 +330,116 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "security") {
+                SettingsSectionCard(title = "Security") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Fingerprint,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "App lock",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Require fingerprint, face, or device PIN",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = uiState.settings.appLockEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    when (AppLockManager.checkAuthAvailability(context)) {
+                                        AuthAvailability.READY -> onToggleAppLock(true)
+                                        AuthAvailability.NONE_ENROLLED -> {
+                                            coroutineScope.launch {
+                                                val result = snackbarHostState.showSnackbar(
+                                                    message = "Set up a screen lock or biometric first.",
+                                                    actionLabel = "Settings",
+                                                    duration = SnackbarDuration.Long
+                                                )
+                                                if (result == SnackbarResult.ActionPerformed) {
+                                                    AppLockManager.openSecuritySettings(context)
+                                                }
+                                            }
+                                        }
+                                        AuthAvailability.UNAVAILABLE -> {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    "Biometric or device lock is unavailable on this device."
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    val activity = context as? FragmentActivity
+                                    if (activity == null) {
+                                        onToggleAppLock(false)
+                                    } else {
+                                        AppLockManager.authenticate(
+                                            activity = activity,
+                                            title = "Turn off app lock",
+                                            subtitle = "Verify your identity to disable app lock",
+                                            onSuccess = { onToggleAppLock(false) },
+                                            onErrorOrCancel = { err ->
+                                                if (!err.isNullOrBlank()) {
+                                                    coroutineScope.launch {
+                                                        snackbarHostState.showSnackbar(err)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    if (uiState.settings.appLockEnabled) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Auto-lock",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            APP_LOCK_TIMEOUT_OPTIONS.forEachIndexed { index, option ->
+                                SegmentedButton(
+                                    selected = uiState.settings.appLockTimeoutSeconds == option.seconds,
+                                    onClick = { onSelectAppLockTimeout(option.seconds) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = APP_LOCK_TIMEOUT_OPTIONS.size
+                                    ),
+                                    label = {
+                                        Text(
+                                            text = option.label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "reminders") {
                 SettingsSectionCard(title = "Reminders") {
                     Row(
@@ -348,14 +474,18 @@ fun SettingsScreen(
                                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     !NotificationHelper.hasNotificationPermission(context)
                                 ) {
-                                    LauncherIconManager.suppressNextStop()
+                                    AppLockManager.suppressNextExternalLaunch()
                                     try {
                                         notificationPermissionLauncher.launch(
                                             Manifest.permission.POST_NOTIFICATIONS
                                         )
                                     } catch (e: Exception) {
-                                        LauncherIconManager.clearSuppress()
-                                        throw e
+                                        AppLockManager.clearSuppress()
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                "Could not request notification permission: ${e.message ?: "unavailable"}"
+                                            )
+                                        }
                                     }
                                 } else {
                                     onToggleReminders(true)
@@ -382,12 +512,16 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                LauncherIconManager.suppressNextStop()
+                                AppLockManager.suppressNextExternalLaunch()
                                 try {
                                     exportJsonLauncher.launch("lentlog-backup-$dateTag.json")
                                 } catch (e: Exception) {
-                                    LauncherIconManager.clearSuppress()
-                                    throw e
+                                    AppLockManager.clearSuppress()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "Could not open file saver: ${e.message ?: "unavailable"}"
+                                        )
+                                    }
                                 }
                             },
                             enabled = !uiState.isBusy,
@@ -412,12 +546,16 @@ fun SettingsScreen(
 
                         OutlinedButton(
                             onClick = {
-                                LauncherIconManager.suppressNextStop()
+                                AppLockManager.suppressNextExternalLaunch()
                                 try {
                                     exportCsvLauncher.launch("lentlog-backup-$dateTag.csv")
                                 } catch (e: Exception) {
-                                    LauncherIconManager.clearSuppress()
-                                    throw e
+                                    AppLockManager.clearSuppress()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "Could not open file saver: ${e.message ?: "unavailable"}"
+                                        )
+                                    }
                                 }
                             },
                             enabled = !uiState.isBusy,
@@ -445,14 +583,18 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            LauncherIconManager.suppressNextStop()
+                            AppLockManager.suppressNextExternalLaunch()
                             try {
                                 importLauncher.launch(
                                     arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
                                 )
                             } catch (e: Exception) {
-                                LauncherIconManager.clearSuppress()
-                                throw e
+                                AppLockManager.clearSuppress()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "Could not open file picker: ${e.message ?: "unavailable"}"
+                                    )
+                                }
                             }
                         },
                         enabled = !uiState.isBusy,
@@ -481,6 +623,12 @@ fun SettingsScreen(
                         text = "JSON is recommended for full backup & restore; CSV is ideal for viewing in spreadsheets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Backups from v0.1.0 and v0.1.1 restore directly (all older loans import as I Lent).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -527,6 +675,50 @@ fun SettingsScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
+                }
+            }
+
+            item(key = "whats_new") {
+                Surface(
+                    onClick = onOpenChangelog,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 1.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NewReleases,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "What's new",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Version history and recent improvements",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -583,37 +775,104 @@ fun SettingsScreen(
 
     val pending = uiState.pendingImport
     if (pending != null) {
+        var replaceExisting by remember(pending) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = onDismissImport,
-            title = { Text("Restore backup") },
+            title = {
+                com.lentlog.app.ui.lock.ProtectOverlayWindow()
+                Text("Restore backup")
+            },
             text = {
-                Text(
-                    text = "Found ${pending.loanCount} loan(s) and ${pending.repaymentCount} repayment(s). " +
-                        "Would you like to merge them with your current records or replace everything?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${pending.format.label} backup · schema v${pending.effectiveVersion}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    if (pending.isLegacyBackup) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = LentLogColors.semantic.borrowedContainer
+                        ) {
+                            Text(
+                                text = "Legacy v0.1.0/v0.1.1 backup detected — existing entries will import as 'I Lent'.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LentLogColors.semantic.onBorrowedContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RestoreSummaryRow("People", pending.peopleCount.toString())
+                            RestoreSummaryRow("I Lent loans", pending.lentCount.toString())
+                            RestoreSummaryRow("I Borrowed loans", pending.borrowedCount.toString())
+                            RestoreSummaryRow("Repayments", pending.repaymentCount.toString())
+                        }
+                    }
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = replaceExisting,
+                            onClick = { replaceExisting = true },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            label = { Text("Replace all", maxLines = 1, softWrap = false) }
+                        )
+                        SegmentedButton(
+                            selected = !replaceExisting,
+                            onClick = { replaceExisting = false },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            label = { Text("Merge", maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { onConfirmImport(true) },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = LentLogColors.semantic.overdue
-                    )
+                Button(
+                    onClick = { onConfirmImport(replaceExisting) },
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Replace all", fontWeight = FontWeight.SemiBold)
+                    Text("Restore backup", maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = onDismissImport) {
-                        Text("Cancel")
-                    }
-                    TextButton(onClick = { onConfirmImport(false) }) {
-                        Text("Merge", fontWeight = FontWeight.SemiBold)
-                    }
+                TextButton(onClick = onDismissImport) {
+                    Text("Cancel", maxLines = 1, softWrap = false)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun RestoreSummaryRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }

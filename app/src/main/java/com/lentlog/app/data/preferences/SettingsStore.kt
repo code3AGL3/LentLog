@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -21,12 +22,28 @@ data class CurrencyOption(
     val name: String
 )
 
+data class AppLockTimeoutOption(
+    val seconds: Int,
+    val label: String
+)
+
+val APP_LOCK_TIMEOUT_OPTIONS = listOf(
+    AppLockTimeoutOption(seconds = 0, label = "Immediately"),
+    AppLockTimeoutOption(seconds = 60, label = "1 min"),
+    AppLockTimeoutOption(seconds = 300, label = "5 min")
+)
+
 data class UserSettings(
     val currencySymbol: String = "₹",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val remindersEnabled: Boolean = false,
-    val hasCompletedSetup: Boolean = false
+    val hasCompletedSetup: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    val appLockTimeoutSeconds: Int = 0,
+    val lastSeenVersionCode: Int = 0,
+    val lastSeenVersionName: String? = null,
+    val lastSeenChangelogVersion: String? = null
 )
 
 val SUPPORTED_CURRENCY_OPTIONS = listOf(
@@ -51,6 +68,11 @@ class SettingsStore(private val context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
+        val LAST_SEEN_VERSION_NAME = stringPreferencesKey("last_seen_version_name")
+        val LAST_SEEN_CHANGELOG_VERSION = stringPreferencesKey("last_seen_changelog_version")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -61,7 +83,12 @@ class SettingsStore(private val context: Context) {
             themeMode = themeMode,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
             remindersEnabled = prefs[Keys.REMINDERS_ENABLED] ?: false,
-            hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false
+            hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false,
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            appLockTimeoutSeconds = prefs[Keys.APP_LOCK_TIMEOUT_SECONDS] ?: 0,
+            lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
+            lastSeenVersionName = prefs[Keys.LAST_SEEN_VERSION_NAME],
+            lastSeenChangelogVersion = prefs[Keys.LAST_SEEN_CHANGELOG_VERSION]
         )
     }
 
@@ -83,5 +110,30 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setHasCompletedSetup(completed: Boolean) {
         context.settingsDataStore.edit { it[Keys.HAS_COMPLETED_SETUP] = completed }
+    }
+
+    suspend fun completeSetupAndMarkVersionSeen(versionCode: Int, versionName: String) {
+        context.settingsDataStore.edit {
+            it[Keys.HAS_COMPLETED_SETUP] = true
+            it[Keys.LAST_SEEN_VERSION_CODE] = versionCode
+            it[Keys.LAST_SEEN_VERSION_NAME] = versionName
+            it[Keys.LAST_SEEN_CHANGELOG_VERSION] = versionName
+        }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setAppLockTimeoutSeconds(seconds: Int) {
+        context.settingsDataStore.edit { it[Keys.APP_LOCK_TIMEOUT_SECONDS] = seconds }
+    }
+
+    suspend fun markVersionSeen(versionCode: Int, versionName: String) {
+        context.settingsDataStore.edit {
+            it[Keys.LAST_SEEN_VERSION_CODE] = versionCode
+            it[Keys.LAST_SEEN_VERSION_NAME] = versionName
+            it[Keys.LAST_SEEN_CHANGELOG_VERSION] = versionName
+        }
     }
 }

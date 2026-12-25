@@ -74,6 +74,22 @@ class SettingsViewModel(
         }
     }
 
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAppLockEnabled(enabled)
+            showStatus(
+                if (enabled) "App lock enabled." else "App lock turned off.",
+                error = false
+            )
+        }
+    }
+
+    fun setAppLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsStore.setAppLockTimeoutSeconds(seconds)
+        }
+    }
+
     fun setRemindersEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsStore.setRemindersEnabled(enabled)
@@ -150,9 +166,9 @@ class SettingsViewModel(
             isBusy.value = true
             try {
                 repository.importBackup(pending.payload, replaceExisting = replaceExisting)
-                val action = if (replaceExisting) "Restored" else "Imported"
+                val action = if (replaceExisting) "Restored" else "Merged"
                 showStatus(
-                    "$action ${pending.loanCount} loan(s) and ${pending.repaymentCount} repayment(s).",
+                    "$action ${pending.lentCount} lent, ${pending.borrowedCount} borrowed, and ${pending.repaymentCount} repayment(s).",
                     error = false
                 )
             } catch (e: Exception) {

@@ -4,10 +4,12 @@ import com.lentlog.app.domain.DashboardTotals
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanStatus
 import com.lentlog.app.domain.PeopleFilterCounts
+import com.lentlog.app.domain.PersonDirectionFilter
 import com.lentlog.app.domain.PersonSummary
 
 data class HomeUiState(
     val selectedFilter: LoanStatus = LoanStatus.PENDING,
+    val selectedDirectionFilter: PersonDirectionFilter = PersonDirectionFilter.ALL,
     val searchQuery: String = "",
     val currencySymbol: String = "₹",
     val totals: DashboardTotals = DashboardTotals(

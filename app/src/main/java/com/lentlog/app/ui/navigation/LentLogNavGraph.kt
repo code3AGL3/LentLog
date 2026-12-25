@@ -1,12 +1,17 @@
 package com.lentlog.app.ui.navigation
 
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,6 +25,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lentlog.app.data.preferences.UserSettings
 import com.lentlog.app.data.repository.AppContainer
+import com.lentlog.app.ui.changelog.ChangelogEntry
+import com.lentlog.app.ui.changelog.ChangelogScreen
 import com.lentlog.app.ui.detail.PersonLedgerScreen
 import com.lentlog.app.ui.detail.PersonLedgerViewModel
 import com.lentlog.app.ui.home.HomeScreen
@@ -35,6 +42,7 @@ private object Routes {
     const val HOME = "home"
     const val LEDGER = "ledger/{personKeyEncoded}"
     const val SETTINGS = "settings"
+    const val CHANGELOG = "changelog"
 
     fun ledgerRoute(personKey: String): String {
         val encoded = Base64.encodeToString(
@@ -56,37 +64,50 @@ private object Routes {
 fun LentLogNavGraph(
     container: AppContainer,
     currentSettings: UserSettings = UserSettings(),
-    startInSetup: Boolean = false
+    startInSetup: Boolean = false,
+    currentVersionCode: Int = 0,
+    currentVersionName: String = "",
+    whatsNewEntry: ChangelogEntry? = null,
+    onDismissWhatsNew: () -> Unit = {},
+    onSetupFinished: () -> Unit = {},
+    onBackFromHome: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    val startRoute = if (startInSetup) Routes.SETUP else Routes.HOME
+    val navAnimationSpec = tween<androidx.compose.ui.unit.IntOffset>(
+        durationMillis = 280,
+        easing = FastOutSlowInEasing
+    )
+
     NavHost(
         navController = navController,
-        startDestination = if (startInSetup) Routes.SETUP else Routes.HOME,
+        startDestination = startRoute,
+        modifier = Modifier.background(MaterialTheme.colorScheme.background),
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(260)
+                animationSpec = navAnimationSpec
             )
         }
     ) {
@@ -107,7 +128,14 @@ fun LentLogNavGraph(
                 },
                 onFinishSetup = {
                     coroutineScope.launch {
-                        container.settingsStore.setHasCompletedSetup(true)
+                        // Mark current version seen non-cancellably so minimizing mid-tap never drops setup state.
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            container.settingsStore.completeSetupAndMarkVersionSeen(
+                                versionCode = currentVersionCode,
+                                versionName = currentVersionName
+                            )
+                        }
+                        onSetupFinished()
                         navController.navigate(Routes.HOME) {
                             popUpTo(0) { inclusive = true }
                             launchSingleTop = true
@@ -137,9 +165,14 @@ fun LentLogNavGraph(
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
+            BackHandler(enabled = navController.previousBackStackEntry == null && whatsNewEntry == null) {
+                onBackFromHome()
+            }
+
             HomeScreen(
                 uiState = uiState,
                 onSelectFilter = viewModel::selectFilter,
+                onSelectDirectionFilter = viewModel::selectDirectionFilter,
                 onSearchQueryChange = viewModel::updateSearchQuery,
                 onOpenPersonLedger = { personKey ->
                     navController.navigate(Routes.ledgerRoute(personKey))
@@ -149,7 +182,15 @@ fun LentLogNavGraph(
                 },
                 onSaveLoan = viewModel::saveLoan,
                 onRecordRepayment = viewModel::recordRepayment,
-                onRecordSplitRepayments = viewModel::recordSplitRepayments
+                onRecordSplitRepayments = viewModel::recordSplitRepayments,
+                whatsNewEntry = whatsNewEntry,
+                onDismissWhatsNew = onDismissWhatsNew,
+                onViewFullChangelog = {
+                    onDismissWhatsNew()
+                    navController.navigate(Routes.CHANGELOG) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
 
@@ -163,7 +204,8 @@ fun LentLogNavGraph(
                 factory = PersonLedgerViewModel.Factory(
                     personKey = personKey,
                     repository = container.loanRepository,
-                    settingsStore = container.settingsStore
+                    settingsStore = container.settingsStore,
+                    initialCurrencySymbol = currentSettings.currencySymbol
                 )
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -208,6 +250,8 @@ fun LentLogNavGraph(
                 onToggleDynamicColor = viewModel::setDynamicColor,
                 onToggleReminders = viewModel::setRemindersEnabled,
                 onNotificationPermissionDenied = viewModel::notifyPermissionDenied,
+                onToggleAppLock = viewModel::setAppLockEnabled,
+                onSelectAppLockTimeout = viewModel::setAppLockTimeoutSeconds,
                 onExportBackup = { format, uri ->
                     viewModel.exportBackup(context.contentResolver, uri, format)
                 },
@@ -217,9 +261,27 @@ fun LentLogNavGraph(
                 onConfirmImport = viewModel::confirmImport,
                 onDismissImport = viewModel::dismissPendingImport,
                 onStatusMessageShown = viewModel::clearStatusMessage,
+                onOpenChangelog = {
+                    navController.navigate(Routes.CHANGELOG) {
+                        launchSingleTop = true
+                    }
+                },
                 onReplaySetup = {
                     navController.navigate(Routes.SETUP) {
                         launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        composable(Routes.CHANGELOG) {
+            ChangelogScreen(
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
             )

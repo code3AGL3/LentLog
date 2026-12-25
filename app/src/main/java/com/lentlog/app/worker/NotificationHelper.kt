@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.lentlog.app.MainActivity
 import com.lentlog.app.R
+import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.MoneyUtils
 import com.lentlog.app.domain.ReminderDigest
 
@@ -55,16 +56,30 @@ object NotificationHelper {
         val title = when {
             digest.overdueCount > 0 && digest.dueTodayCount > 0 ->
                 "${digest.overdueCount} overdue, ${digest.dueTodayCount} due today"
-            digest.overdueCount == 1 -> "1 loan overdue"
-            digest.overdueCount > 1 -> "${digest.overdueCount} loans overdue"
-            digest.dueTodayCount == 1 -> "1 loan due today"
-            else -> "${digest.dueTodayCount} loans due today"
+            digest.overdueCount == 1 -> "1 entry overdue"
+            digest.overdueCount > 1 -> "${digest.overdueCount} entries overdue"
+            digest.dueTodayCount == 1 -> "1 entry due today"
+            else -> "${digest.dueTodayCount} entries due today"
         }
 
-        val body = if (digest.overdueCount + digest.dueTodayCount == 1) {
-            "${digest.firstBorrowerName} · $formattedTotal pending"
-        } else {
-            "Including ${digest.firstBorrowerName} · $formattedTotal total pending"
+        val body = when {
+            digest.lentActionableMinor > 0L && digest.borrowedActionableMinor > 0L -> {
+                val owedToYou = MoneyUtils.formatCurrency(digest.lentActionableMinor, currencySymbol)
+                val youOwe = MoneyUtils.formatCurrency(digest.borrowedActionableMinor, currencySymbol)
+                "Including ${digest.firstBorrowerName} · $owedToYou owed to you, $youOwe you owe"
+            }
+            digest.overdueCount + digest.dueTodayCount == 1 -> {
+                val directionPhrase = if (digest.firstDirection == LoanDirection.BORROWED) {
+                    "you owe"
+                } else {
+                    "owed to you"
+                }
+                "${digest.firstBorrowerName} · $formattedTotal $directionPhrase"
+            }
+            digest.borrowedActionableMinor > 0L ->
+                "Including ${digest.firstBorrowerName} · $formattedTotal you owe"
+            else ->
+                "Including ${digest.firstBorrowerName} · $formattedTotal owed to you"
         }
 
         val intent = Intent(context, MainActivity::class.java).apply {

@@ -457,4 +457,154 @@ class LoanCalculationsTest {
         """.trimIndent()
         assertEquals(expected, text)
     }
+
+    @Test
+    fun twoWayMixedPersonComputesNetBalanceAndScopesOverdueAndFilters() {
+        val lentEntry = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 1L,
+                personName = "Mari",
+                amountMinor = 300000L, // ₹3,000
+                lentDateEpochDay = dec22,
+                dueDateEpochDay = dec22, // overdue
+                note = "Rent"
+            ).copy(direction = LoanDirection.LENT),
+            listOf(repayment(id = 10L, loanId = 1L, amountMinor = 100000L)), // ₹2,000 left owed to me
+            today
+        )
+        val borrowedEntry = LoanCalculations.calculateLoanSummary(
+            loan(
+                id = 2L,
+                personName = "mari ",
+                amountMinor = 250000L, // ₹2,500
+                lentDateEpochDay = dec23,
+                dueDateEpochDay = today + 5, // pending
+                note = "Tickets"
+            ).copy(direction = LoanDirection.BORROWED),
+            listOf(repayment(id = 11L, loanId = 2L, amountMinor = 100000L)), // ₹1,500 left I owe
+            today
+        )
+
+        val person = LoanCalculations.groupByPerson(listOf(lentEntry, borrowedEntry)).single()
+        assertTrue(person.hasBothDirections)
+        assertEquals(200000L, person.lentRemainingMinor)
+        assertEquals(150000L, person.borrowedRemainingMinor)
+        assertEquals(50000L, person.netRemainingMinor) // owed ₹500 net
+        assertEquals(1, person.lentOverdueCount)
+        assertEquals(0, person.borrowedOverdueCount)
+        assertEquals(LoanStatus.OVERDUE, person.status)
+
+        val totals = LoanCalculations.calculateDashboardTotals(listOf(lentEntry, borrowedEntry))
+        assertEquals(200000L, totals.toReceiveMinor)
+        assertEquals(150000L, totals.toPayMinor)
+        assertEquals(50000L, totals.netBalanceMinor)
+        assertEquals(1, totals.overdueCount)
+
+        // Direction-scoped filter: Mari is overdue on I Lent, NOT on I Borrowed
+        assertEquals(
+            listOf("mari"),
+            LoanCalculations.filterAndSortPeople(listOf(person), LoanStatus.OVERDUE, "", PersonDirectionFilter.LENT).map { it.personKey }
+        )
+        assertTrue(
+            LoanCalculations.filterAndSortPeople(listOf(person), LoanStatus.OVERDUE, "", PersonDirectionFilter.BORROWED).isEmpty()
+        )
+        assertEquals(
+            listOf("mari"),
+            LoanCalculations.filterAndSortPeople(listOf(person), LoanStatus.PENDING, "", PersonDirectionFilter.BORROWED).map { it.personKey }
+        )
+    }
+
+    @Test
+    fun directionScopedAutoSplitNeverBleedsAcrossLentAndBorrowed() {
+        val lentOldest = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Mari", amountMinor = 100000L, lentDateEpochDay = dec22 - 5)
+                .copy(direction = LoanDirection.LENT),
+            emptyList(),
+            today
+        )
+        val borrowedOldest = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Mari", amountMinor = 60000L, lentDateEpochDay = dec22)
+                .copy(direction = LoanDirection.BORROWED),
+            emptyList(),
+            today
+        )
+        val borrowedNewer = LoanCalculations.calculateLoanSummary(
+            loan(id = 3L, personName = "Mari", amountMinor = 80000L, lentDateEpochDay = dec23)
+                .copy(direction = LoanDirection.BORROWED),
+            emptyList(),
+            today
+        )
+
+        val borrowedSplit = LoanCalculations.allocateOldestFirst(
+            entries = listOf(lentOldest, borrowedNewer, borrowedOldest),
+            totalAmountMinor = 100000L,
+            direction = LoanDirection.BORROWED
+        )
+        assertEquals(
+            listOf(
+                RepaymentAllocation(loanId = 2L, amountMinor = 60000L),
+                RepaymentAllocation(loanId = 3L, amountMinor = 40000L)
+            ),
+            borrowedSplit
+        )
+
+        val lentSplit = LoanCalculations.allocateOldestFirst(
+            entries = listOf(lentOldest, borrowedNewer, borrowedOldest),
+            totalAmountMinor = 50000L,
+            direction = LoanDirection.LENT
+        )
+        assertEquals(
+            listOf(RepaymentAllocation(loanId = 1L, amountMinor = 50000L)),
+            lentSplit
+        )
+    }
+
+    @Test
+    fun mixedShareSummaryAndBorrowedReminderDigestFormatProperly() {
+        val lentEntry = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Mari", amountMinor = 200000L, lentDateEpochDay = dec22, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.LENT),
+            emptyList(),
+            today
+        )
+        val borrowedEntry = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Mari", amountMinor = 120000L, lentDateEpochDay = dec23, dueDateEpochDay = today)
+                .copy(direction = LoanDirection.BORROWED),
+            emptyList(),
+            today
+        )
+
+        val mari = LoanCalculations.groupByPerson(listOf(lentEntry, borrowedEntry)).single()
+        val summary = LoanCalculations.formatPersonBalanceSummary(mari, "₹", currentYear = 2026)
+        assertTrue(summary.contains("Owed to you: ₹2,000 | You owe: ₹1,200"))
+        assertTrue(summary.contains("Net balance: ₹800 (Owed to you)"))
+        assertTrue(summary.contains("Owed to you (I Lent):"))
+        assertTrue(summary.contains("You owe (I Borrowed):"))
+
+        val digest = ReminderPlanner.buildDigest(listOf(lentEntry, borrowedEntry), today)
+        assertNotNull(digest)
+        assertEquals(0L, digest!!.lentActionableMinor)
+        assertEquals(120000L, digest.borrowedActionableMinor)
+        assertEquals(LoanDirection.BORROWED, digest.firstDirection)
+    }
+
+    @Test
+    fun equalLentAndBorrowedStaysPendingWithZeroNet() {
+        val lentEntry = LoanCalculations.calculateLoanSummary(
+            loan(id = 1L, personName = "Sam", amountMinor = 100000L, lentDateEpochDay = dec22, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.LENT),
+            emptyList(),
+            today
+        )
+        val borrowedEntry = LoanCalculations.calculateLoanSummary(
+            loan(id = 2L, personName = "Sam", amountMinor = 100000L, lentDateEpochDay = dec23, dueDateEpochDay = null)
+                .copy(direction = LoanDirection.BORROWED),
+            emptyList(),
+            today
+        )
+        val sam = LoanCalculations.groupByPerson(listOf(lentEntry, borrowedEntry)).single()
+        assertEquals(0L, sam.netRemainingMinor)
+        assertTrue(sam.hasAnyUnpaid)
+        assertEquals(LoanStatus.PENDING, sam.status)
+    }
 }
