@@ -8,14 +8,17 @@ Get the latest signed APK from [GitHub Releases](https://github.com/code3AGL3/Le
 
 - You can also track releases and receive update alerts directly in **Obtainium** using this repository URL.
 - **Upgrading:** Signed releases use the same package name (`com.lentlog.app`) and signing key so updates install in place. Exporting a quick JSON backup from **Settings** before updating is still recommended.
-
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/home.jpg" width="250" alt="LentLog home screen" />
-  <img src="docs/screenshots/ledger.jpg" width="250" alt="LentLog person ledger screen" />
-  <img src="docs/screenshots/settings.jpg" width="250" alt="LentLog settings screen" />
-</p>
+![Your money, clearly tracked — LentLog Home](docs/screenshots/01-home.png)
+
+![Every entry, easy to read — LentLog Person Ledger](docs/screenshots/02-ledger.png)
+
+![Log loans in seconds — Add Entry & Quick Due Dates](docs/screenshots/03-add-entry.png)
+
+![One-tap PDF statements — Offline Report Export](docs/screenshots/04-pdf-statement.png)
+
+![Private by design — Security & Settings](docs/screenshots/05-settings.png)
 
 ## Features
 
