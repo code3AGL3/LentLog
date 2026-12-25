@@ -13,54 +13,19 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
-            versionName = "0.1.7-test.5",
+            versionName = "0.1.7",
             releaseDate = "25 Dec 2026",
-            newFeatures = listOf(),
+            newFeatures = listOf(
+                "Offline error log viewer in Settings (local-only crash and error logs with copy, share, and clear — no names, remarks, or amounts stored).",
+                "Search by remark or amount (with subtle match hints on person cards) and due-date quick chips (+7d, +15d, +30d, +1 month).",
+                "Number format toggle (Auto, Indian, International) applied across screens, share text, PDF statements, and notifications.",
+                "Hide in Recents privacy toggle in Settings → Security (hides balances in Recent Apps while keeping normal and long screenshots allowed)."
+            ),
             fixes = listOf(
+                "Replaced the cramped ledger table with readable, equal-height stacked entry cards (no text clipping on large amounts, full due dates, or long remarks) and a clearly distinct SUMMARY card.",
+                "Fixed the mixed All-tab summary footer to show separate Lent and Borrowed totals and net balance instead of summing both directions together.",
                 "Fixed App Lock returning to Home instead of the last open screen (ledger, settings, etc.) after unlocking.",
-                "Isolated the lock overlay above any open bottom sheet or dialog, hid the soft keyboard when locking, and kept Back presses exiting safely to the launcher."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.7-test.4",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Renamed the Settings → Security switch to \"Hide in Recents\" and wired it to Android 13+ setRecentsScreenshotEnabled so balances stay hidden in Recent Apps without blocking or blurring normal and long screenshots."
-            ),
-            fixes = listOf(
-                "Fixed the Recents privacy toggle not taking effect immediately (and failing when App Lock was off) by mirroring the setting live and applying it right away on launch, resume, and toggle changes."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.7-test.3",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Added a \"Blur in Recents\" toggle in Settings → Security so you can keep Recents privacy blur on or turn it off temporarily for long screenshots.",
-                "Visually distinct SUMMARY card in the person ledger with tinted surface, crisp border, left accent strip, and larger rollup total."
-            ),
-            fixes = listOf(
-                "Stopped Recents privacy blur from firing when floating screenshot or scroll-capture toolbars take window focus.",
-                "Gave stacked ledger entry cards a uniform minimum height so cards with 0 or 1 remark line align cleanly without clipping longer remarks."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.7-test.2",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Replaced the crowded person ledger table with readable stacked entry cards so large amounts, full due dates, and long remarks never clip."
-            ),
-            fixes = listOf(
-                "Fixed the mixed All-tab summary footer to show separate Lent and Borrowed totals plus the net balance instead of summing both directions together."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.7-test.1",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Offline Error logs viewer in Settings (captures crashes and non-fatal errors locally with copy, share, and clear controls; no names, remarks, or amounts stored).",
-                "Search by person name, remark, or amount (with subtle match hints on cards) plus due-date quick chips (+7d, +15d, +30d, +1 month) in Add/Edit Entry.",
-                "Number format toggle (Auto / Indian / Intl) with live preview updating all screens, summaries, PDF statements, and reminders immediately.",
-                "Side-by-side debug install (LentLog Test) with TEST-badged icons and logos."
+                "Prevented Recents privacy hiding from blurring long/scrolling screenshots."
             )
         ),
         ChangelogEntry(
