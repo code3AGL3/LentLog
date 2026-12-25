@@ -13,84 +13,21 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
-            versionName = "0.1.4-test.7",
+            versionName = "0.1.4",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
-                "Root Back exit now commits the Recents privacy blur before moving LentLog to the background."
+                "Two-way tracking for both \"I Lent\" and \"I Borrowed\" entries with net balances, direction-scoped repayments, and seamless v0.1.0/v0.1.1 backup restore.",
+                "One-tap offline PDF statements per person (multi-page A4 with Share PDF, Save PDF copy, and text summary).",
+                "Optional App Lock (biometric or device PIN) with Immediately, 1 min, or 5 min auto-lock timeout and Recent Apps privacy blur (including Back-exit blur on Android 12+ and privacy overlay on older versions).",
+                "Permanent dark app icon with smooth in-app Light, Dark, and System theme switching.",
+                "Update-only \"What's New\" summary on Home and full Changelog history in Settings."
             ),
             fixes = listOf(
-                "Fixed pressing or swiping Back from Home leaving LentLog unblurred in Recent Apps when App Lock is enabled."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.6",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Explicit persistent debug signing in CI with automated SHA-256 certificate verification."
-            ),
-            fixes = listOf(
-                "Fixed CI debug builds falling back to ephemeral signing keys instead of the restored persistent debug keystore."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.5",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Uses a single permanent dark app icon so changing themes no longer disables launcher aliases."
-            ),
-            fixes = listOf(
-                "Removed dynamic launcher-icon switching so switching Light/Dark/System theme in Setup or Settings never drops LentLog from Recent Apps."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.4",
-            releaseDate = "24 Dec 2026",
-            newFeatures = listOf(
-                "Persistent debug APK signing in CI so future test builds update in-place without uninstalling."
-            ),
-            fixes = listOf(
-                "Fixed minimize/reopen crash on Samsung One UI by gating launcher-icon alias swaps to explicit theme changes and adding safer BiometricPrompt lifecycle checks.",
-                "Fixed repeated Setup screen on unlock/reopen by deriving start state from live DataStore settings via RootScreen gating."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.3",
-            releaseDate = "24 Dec 2026",
-            newFeatures = listOf(
-                "Instant, smooth Home to person ledger navigation with frame-0 populated content."
-            ),
-            fixes = listOf(
-                "Added an in-memory loan summary cache to seed PersonLedgerViewModel immediately and eliminate the blank opening stall.",
-                "Replaced multi-pass table auto-sizing with single-pass responsive text sizing and remembered table totals/actions.",
-                "Unified opaque 280ms FastOutSlowInEasing slide transitions across navigation routes."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.2",
-            releaseDate = "24 Dec 2026",
-            newFeatures = listOf(
-                "Recent Apps privacy blur when App Lock is enabled (API 31+ RenderEffect blur, API < 31 privacy overlay, and protected modal sheets/dialogs).",
-                "Automatic dismissible What's New sheet shown once on Home after installing or updating to a new version."
-            ),
-            fixes = listOf(
-                "Kept normal in-app screenshots working when unlocked and focused.",
-                "Ensured the What's New popup waits until App Lock is unlocked before appearing."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.4-test.1",
-            releaseDate = "24 Dec 2026",
-            newFeatures = listOf(
-                "Two-way tracking (I Lent & I Borrowed) with net balances, direction-scoped repayments, and backward-compatible v0.1.0/v0.1.1 backup restore.",
-                "One-tap offline PDF statement per person (multi-page A4 with two-way summary, Share PDF, and Save PDF copy).",
-                "Optional Biometric / Device PIN App Lock with Immediately, 1 min, or 5 min auto-lock timeout.",
-                "Automatic \"What's New\" summary after updates and full Changelog history in Settings."
-            ),
-            fixes = listOf(
-                "Pinned androidx.fragment:fragment:1.9.2 to fix the \"Can only use lower 16 bits for requestCode\" error on Save PDF and Import/Restore file pickers.",
-                "Replaced uncaught launcher rethrows in Settings with user-visible error messages.",
-                "Merged the two-way I Lent / I Borrowed feature branch so all directions stay available alongside PDF export, app lock, and changelog.",
-                "Shared external-launch guard prevents both launcher icon swaps and false app re-locks across file pickers, share sheets, and permission prompts."
+                "Removed dynamic launcher-icon switching so changing themes no longer drops LentLog from Recent Apps.",
+                "Fixed pressing or swiping Back from Home leaving LentLog unblurred in Recent Apps when App Lock is enabled.",
+                "Fixed file-picker and export crashes, including Save PDF and Import/Restore backup stability.",
+                "Smoothed Home-to-ledger screen transitions and prevented false App Lock re-locks during file pickers, share sheets, and permission prompts.",
+                "Hardened startup state gating so reopening or unlocking never flashes Setup or skips App Lock."
             )
         ),
         ChangelogEntry(
