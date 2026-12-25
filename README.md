@@ -10,15 +10,9 @@ Get the latest signed APK from [GitHub Releases](https://github.com/code3AGL3/Le
 - **Upgrading:** Signed releases use the same package name (`com.lentlog.app`) and signing key so updates install in place. Exporting a quick JSON backup from **Settings** before updating is still recommended.
 ## Screenshots
 
-![Your money, clearly tracked — LentLog Home](docs/screenshots/01-home.png)
-
-![Every entry, easy to read — LentLog Person Ledger](docs/screenshots/02-ledger.png)
-
-![Log loans in seconds — Add Entry & Quick Due Dates](docs/screenshots/03-add-entry.png)
-
-![Private by design — Security & Settings](docs/screenshots/05-settings.png)
-
-![One-tap PDF statements — Offline Report Export](docs/screenshots/04-pdf-statement.png)
+| ![LentLog Home](docs/screenshots/01-home.png) | ![LentLog Person Ledger](docs/screenshots/02-ledger.png) | ![LentLog Add Entry](docs/screenshots/03-add-entry.png) | ![LentLog Settings](docs/screenshots/05-settings.png) | ![LentLog PDF Statement](docs/screenshots/04-pdf-statement.png) |
+| :---: | :---: | :---: | :---: | :---: |
+| **Home Dashboard**<br><sub>Net balance & filters</sub> | **Person Ledger**<br><sub>Stacked cards & summary</sub> | **Quick Entry**<br><sub>Lent / Borrowed & due dates</sub> | **Privacy & Settings**<br><sub>App lock & number format</sub> | **PDF Export**<br><sub>Offline A4 statements</sub> |
 
 ## Features
 
