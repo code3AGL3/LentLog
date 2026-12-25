@@ -115,6 +115,24 @@ class AppLockManagerTest {
     }
 
     @Test
+    fun shouldBlurUnlockedContentOnlyWhenAppLockEnabledObscuredAndUnlocked() {
+        assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = false, isLocked = false, isWindowObscured = true))
+        assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = false))
+        assertTrue(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = false, isWindowObscured = true))
+        // Never blur AppLockScreen (even when BiometricPrompt obscures window focus)
+        assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = true, isWindowObscured = true))
+        assertFalse(AppLockManager.shouldBlurUnlockedContent(appLockEnabled = true, isLocked = true, isWindowObscured = false))
+    }
+
+    @Test
+    fun shouldClearWindowObscuredOnlyWhenFocusedResumedAndNotExiting() {
+        assertTrue(AppLockManager.shouldClearWindowObscured(hasWindowFocus = true, isResumed = true, isExitingToBackground = false))
+        assertFalse(AppLockManager.shouldClearWindowObscured(hasWindowFocus = false, isResumed = true, isExitingToBackground = false))
+        assertFalse(AppLockManager.shouldClearWindowObscured(hasWindowFocus = true, isResumed = false, isExitingToBackground = false))
+        assertFalse(AppLockManager.shouldClearWindowObscured(hasWindowFocus = true, isResumed = true, isExitingToBackground = true))
+    }
+
+    @Test
     fun resolveRootScreenFollowsColdStartLockSetupAndHomeOrder() {
         // Before DataStore's first emission -> never flash Setup or Home
         assertEquals(

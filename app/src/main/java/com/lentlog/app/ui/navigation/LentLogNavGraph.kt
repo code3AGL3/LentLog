@@ -1,6 +1,7 @@
 package com.lentlog.app.ui.navigation
 
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -68,7 +69,8 @@ fun LentLogNavGraph(
     currentVersionName: String = "",
     whatsNewEntry: ChangelogEntry? = null,
     onDismissWhatsNew: () -> Unit = {},
-    onSetupFinished: () -> Unit = {}
+    onSetupFinished: () -> Unit = {},
+    onBackFromHome: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -161,6 +163,10 @@ fun LentLogNavGraph(
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            BackHandler(enabled = navController.previousBackStackEntry == null && whatsNewEntry == null) {
+                onBackFromHome()
             }
 
             HomeScreen(

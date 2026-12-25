@@ -99,6 +99,31 @@ object AppLockManager {
     }
 
     /**
+     * Pure JVM helper deciding whether API 31+ blur should be applied to the unlocked root content.
+     * Never blurs `AppLockScreen` (`isLocked == true`) since balances are already hidden and it
+     * stays sharper behind `BiometricPrompt`.
+     */
+    fun shouldBlurUnlockedContent(
+        appLockEnabled: Boolean,
+        isLocked: Boolean,
+        isWindowObscured: Boolean
+    ): Boolean {
+        return appLockEnabled && isWindowObscured && !isLocked
+    }
+
+    /**
+     * Pure JVM helper deciding whether `isWindowObscured` may be cleared.
+     * Clears only when the window has focus while resumed and no Back-exit transition is active.
+     */
+    fun shouldClearWindowObscured(
+        hasWindowFocus: Boolean,
+        isResumed: Boolean,
+        isExitingToBackground: Boolean
+    ): Boolean {
+        return hasWindowFocus && isResumed && !isExitingToBackground
+    }
+
+    /**
      * Checks whether the device has a usable biometric or screen-lock credential enrolled.
      */
     fun checkAuthAvailability(context: Context): AuthAvailability {

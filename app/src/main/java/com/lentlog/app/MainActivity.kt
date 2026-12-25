@@ -5,12 +5,14 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -26,8 +28,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
@@ -54,7 +58,10 @@ class MainActivity : FragmentActivity() {
     private var backgroundedAtElapsedMillis: Long? = null
     private var lastStopWasSuppressed = false
     private var autoPromptAttemptedForCurrentLock = false
-    private var hasWindowFocusState = true
+    private var isWindowObscured by mutableStateOf(false)
+    private var isExitingToBackground = false
+    private var exitFrameCallback: Choreographer.FrameCallback? = null
+    private var exitFrameStep = 0
     private var autoPromptPosted = false
 
     // Pre-attached privacy overlay for API < 31 (toggled strictly via alpha to avoid layout lag).
@@ -73,7 +80,7 @@ class MainActivity : FragmentActivity() {
             packageManager.getPackageInfo(packageName, 0)
         }.getOrNull()
         appVersionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it).toInt() } ?: 0
-        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.6"
+        appVersionName = pkgInfo?.versionName.takeUnless { it.isNullOrBlank() } ?: "0.1.4-test.7"
 
         val container = (application as LentLogApp).container
 
@@ -113,11 +120,11 @@ class MainActivity : FragmentActivity() {
             }
 
             // Cover cold start where DataStore emits slightly after onResume().
-            LaunchedEffect(settings.appLockEnabled, isLocked) {
+            LaunchedEffect(settings.appLockEnabled, isLocked, isWindowObscured) {
                 if (settings.appLockEnabled && isLocked && !autoPromptAttemptedForCurrentLock) {
                     scheduleAutoUnlockPrompt()
                 }
-                updateRecentsPrivacy(hasWindowFocusState)
+                updateRecentsPrivacy()
             }
 
             // Track whether this launch began in Setup strictly to suppress What's New right after
@@ -175,6 +182,13 @@ class MainActivity : FragmentActivity() {
                     lastSeenChangelogVersion = settings.lastSeenChangelogVersion
                 )
 
+            val blurUnlockedContent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                AppLockManager.shouldBlurUnlockedContent(
+                    appLockEnabled = settings.appLockEnabled,
+                    isLocked = isLocked,
+                    isWindowObscured = isWindowObscured
+                )
+
             LentLogTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
@@ -187,30 +201,42 @@ class MainActivity : FragmentActivity() {
                             Box(modifier = Modifier.fillMaxSize())
                         }
                         RootScreen.LOCK -> {
+                            BackHandler {
+                                moveTaskToBack(true)
+                            }
                             AppLockScreen(
                                 errorMessage = lockErrorMessage,
                                 onUnlockClick = { triggerUnlockPrompt() }
                             )
                         }
                         RootScreen.SETUP, RootScreen.HOME -> {
-                            LentLogNavGraph(
-                                container = container,
-                                currentSettings = settings,
-                                startInSetup = rootScreen == RootScreen.SETUP,
-                                currentVersionCode = appVersionCode,
-                                currentVersionName = appVersionName,
-                                whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
-                                onDismissWhatsNew = {
-                                    whatsNewDismissed = true
-                                    coroutineScope.launch {
-                                        container.settingsStore.markVersionSeen(appVersionCode, appVersionName)
-                                    }
-                                },
-                                onSetupFinished = {
-                                    // Prevent What's New from showing immediately after brand-new setup.
-                                    whatsNewDismissed = true
-                                }
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (blurUnlockedContent) Modifier.blur(24.dp) else Modifier
+                                    )
+                            ) {
+                                LentLogNavGraph(
+                                    container = container,
+                                    currentSettings = settings,
+                                    startInSetup = rootScreen == RootScreen.SETUP,
+                                    currentVersionCode = appVersionCode,
+                                    currentVersionName = appVersionName,
+                                    whatsNewEntry = if (showWhatsNewOnHome) ChangelogData.latest else null,
+                                    onDismissWhatsNew = {
+                                        whatsNewDismissed = true
+                                        coroutineScope.launch {
+                                            container.settingsStore.markVersionSeen(appVersionCode, appVersionName)
+                                        }
+                                    },
+                                    onSetupFinished = {
+                                        // Prevent What's New from showing immediately after brand-new setup.
+                                        whatsNewDismissed = true
+                                    },
+                                    onBackFromHome = { moveTaskToBackWithBlur() }
+                                )
+                            }
                         }
                     }
                 }
@@ -223,10 +249,34 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        isWindowObscured = true
+        updateRecentsPrivacy()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isWindowObscured = true
+        updateRecentsPrivacy()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        hasWindowFocusState = hasFocus
-        updateRecentsPrivacy(hasFocus)
+        if (hasFocus) {
+            cancelPendingExitCallback()
+            if (AppLockManager.shouldClearWindowObscured(
+                    hasWindowFocus = true,
+                    isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                    isExitingToBackground = isExitingToBackground
+                )
+            ) {
+                isWindowObscured = false
+            }
+        } else {
+            isWindowObscured = true
+        }
+        updateRecentsPrivacy()
     }
 
     override fun onStart() {
@@ -250,12 +300,20 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        cancelPendingExitCallback()
         AppLockManager.clearSuppress()
-        hasWindowFocusState = hasWindowFocus()
+        if (AppLockManager.shouldClearWindowObscured(
+                hasWindowFocus = hasWindowFocus(),
+                isResumed = true,
+                isExitingToBackground = isExitingToBackground
+            )
+        ) {
+            isWindowObscured = false
+        }
         if (latestSettings?.appLockEnabled == true && isLocked && !autoPromptAttemptedForCurrentLock) {
             scheduleAutoUnlockPrompt()
         }
-        updateRecentsPrivacy(hasWindowFocusState)
+        updateRecentsPrivacy()
     }
 
     override fun onStop() {
@@ -265,6 +323,60 @@ class MainActivity : FragmentActivity() {
             lastStopWasSuppressed = suppressLock
             backgroundedAtElapsedMillis = if (suppressLock) null else SystemClock.elapsedRealtime()
         }
+    }
+
+    override fun onDestroy() {
+        cancelPendingExitCallback()
+        super.onDestroy()
+    }
+
+    private fun cancelPendingExitCallback() {
+        exitFrameCallback?.let { callback ->
+            runCatching { Choreographer.getInstance().removeFrameCallback(callback) }
+        }
+        exitFrameCallback = null
+        exitFrameStep = 0
+        isExitingToBackground = false
+    }
+
+    private fun moveTaskToBackWithBlur() {
+        if (isFinishing || isDestroyed || isExitingToBackground) return
+
+        // When App Lock is off, exit to Home immediately without adding a frame delay.
+        if (latestSettings?.appLockEnabled != true) {
+            moveTaskToBack(true)
+            return
+        }
+
+        isExitingToBackground = true
+        isWindowObscured = true
+        updateRecentsPrivacy()
+        window.peekDecorView()?.invalidate()
+
+        val choreographer = Choreographer.getInstance()
+        exitFrameStep = 0
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (isFinishing || isDestroyed || !isExitingToBackground) {
+                    exitFrameCallback = null
+                    exitFrameStep = 0
+                    return
+                }
+                exitFrameStep += 1
+                if (exitFrameStep < 2) {
+                    choreographer.postFrameCallback(this)
+                } else {
+                    exitFrameCallback = null
+                    exitFrameStep = 0
+                    isExitingToBackground = false
+                    if (!isFinishing && !isDestroyed) {
+                        moveTaskToBack(true)
+                    }
+                }
+            }
+        }
+        exitFrameCallback = callback
+        choreographer.postFrameCallback(callback)
     }
 
     private fun scheduleAutoUnlockPrompt() {
@@ -290,20 +402,20 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun updateRecentsPrivacy(hasFocus: Boolean) {
+    private fun updateRecentsPrivacy() {
         if (isDestroyed) return
         val appLockEnabled = latestSettings?.appLockEnabled == true
-        val shouldMask = AppLockManager.shouldShowRecentsPrivacy(
-            appLockEnabled = appLockEnabled,
-            isLocked = isLocked,
-            hasWindowFocus = hasFocus
-        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val shouldBlur = AppLockManager.shouldBlurUnlockedContent(
+                appLockEnabled = appLockEnabled,
+                isLocked = isLocked,
+                isWindowObscured = isWindowObscured
+            )
             val decorView = window.peekDecorView() ?: return
             runCatching {
                 decorView.setRenderEffect(
-                    if (shouldMask) {
+                    if (shouldBlur) {
                         RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP)
                     } else {
                         null
@@ -311,6 +423,11 @@ class MainActivity : FragmentActivity() {
                 )
             }
         } else {
+            val shouldMask = AppLockManager.shouldShowRecentsPrivacy(
+                appLockEnabled = appLockEnabled,
+                isLocked = isLocked,
+                hasWindowFocus = !isWindowObscured
+            )
             privacyOverlay?.alpha = if (shouldMask) 1f else 0f
         }
     }
@@ -362,7 +479,15 @@ class MainActivity : FragmentActivity() {
                 isLocked = false
                 lockErrorMessage = null
                 autoPromptAttemptedForCurrentLock = false
-                updateRecentsPrivacy(hasWindowFocus())
+                if (AppLockManager.shouldClearWindowObscured(
+                        hasWindowFocus = hasWindowFocus(),
+                        isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                        isExitingToBackground = isExitingToBackground
+                    )
+                ) {
+                    isWindowObscured = false
+                }
+                updateRecentsPrivacy()
             },
             onErrorOrCancel = { err ->
                 // Stay calmly on the lock screen with the Unlock button; never auto-loop.

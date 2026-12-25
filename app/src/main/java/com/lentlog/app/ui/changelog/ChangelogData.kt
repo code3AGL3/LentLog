@@ -13,6 +13,16 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.4-test.7",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Root Back exit now commits the Recents privacy blur before moving LentLog to the background."
+            ),
+            fixes = listOf(
+                "Fixed pressing or swiping Back from Home leaving LentLog unblurred in Recent Apps when App Lock is enabled."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.4-test.6",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
