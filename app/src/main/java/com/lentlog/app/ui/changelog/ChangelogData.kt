@@ -13,30 +13,15 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
-            versionName = "0.1.8-test.3",
+            versionName = "0.1.8",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(
-                "Upgraded card separation across Light, Dark, and AMOLED with stronger surface contrast and crisp 1dp hairline borders.",
-                "Added AMOLED pure-black theme mode in Settings → Appearance and Setup (keeps dynamic wallpaper accents when Dynamic color is enabled).",
-                "Added a shared 7-swatch Accent color picker (Blue, Emerald, Teal, Violet, Amber, Coral, Mono) that automatically switches off Dynamic color when tapped."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.8-test.2",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Moved polite reminder out of the Share menu into a slim, clearly labeled button inside the top balance card (\"Send polite reminder\", \"Send balance note\", or \"Send thank-you note\")."
+                "Polite reminder templates directly inside each person's ledger (slim labeled button beneath Add entry and Record return switching between \"Send polite reminder\", \"Send balance note\", and \"Send thank-you note\") with Friendly, Short, and Formal tones, editable message text, copy, and share.",
+                "AMOLED pure-black theme mode (System, Light, Dark, AMOLED in Settings → Appearance).",
+                "Shared 7-swatch accent color picker across Light, Dark, and AMOLED (Blue, Emerald, Teal, Violet, Amber, Coral, Mono) while keeping semantic money colors fixed."
             ),
             fixes = listOf(
-                "Removed the contact name picker from Add / Edit Entry."
-            )
-        ),
-        ChangelogEntry(
-            versionName = "0.1.8-test.1",
-            releaseDate = "25 Dec 2026",
-            newFeatures = listOf(
-                "Polite reminder templates (Friendly, Short, Formal) inside the person ledger Share menu — direction-aware, editable, with Copy and Share actions.",
-                "Contact name picker button on Add / Edit Entry using Android's system contact picker with zero READ_CONTACTS permission."
+                "Stronger card-to-background contrast and crisp 1dp hairline borders across Light, Dark, and AMOLED (Home, Person Ledger, Repayment history, Settings, and more), while keeping the SUMMARY card clearly distinct."
             )
         ),
         ChangelogEntry(
