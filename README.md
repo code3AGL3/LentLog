@@ -16,9 +16,9 @@ Get the latest signed APK from [GitHub Releases](https://github.com/code3AGL3/Le
 
 ![Log loans in seconds — Add Entry & Quick Due Dates](docs/screenshots/03-add-entry.png)
 
-![One-tap PDF statements — Offline Report Export](docs/screenshots/04-pdf-statement.png)
-
 ![Private by design — Security & Settings](docs/screenshots/05-settings.png)
+
+![One-tap PDF statements — Offline Report Export](docs/screenshots/04-pdf-statement.png)
 
 ## Features
 
