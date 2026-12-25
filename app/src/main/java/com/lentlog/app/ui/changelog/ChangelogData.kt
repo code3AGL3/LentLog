@@ -13,6 +13,14 @@ data class ChangelogEntry(
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            versionName = "0.1.8-test.1",
+            releaseDate = "25 Dec 2026",
+            newFeatures = listOf(
+                "Polite reminder templates (Friendly, Short, Formal) inside the person ledger Share menu — direction-aware, editable, with Copy and Share actions.",
+                "Contact name picker button on Add / Edit Entry using Android's system contact picker with zero READ_CONTACTS permission."
+            )
+        ),
+        ChangelogEntry(
             versionName = "0.1.7",
             releaseDate = "25 Dec 2026",
             newFeatures = listOf(

@@ -1,5 +1,11 @@
 package com.lentlog.app.ui.editor
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.ContactsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -42,6 +49,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -51,18 +60,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.lentlog.app.data.logs.ErrorLogManager
+import com.lentlog.app.domain.ContactNameHelper
 import com.lentlog.app.domain.DateUtils
 import com.lentlog.app.domain.LoanDirection
 import com.lentlog.app.domain.LoanRecord
 import com.lentlog.app.domain.MoneyUtils
+import com.lentlog.app.ui.lock.AppLockManager
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,6 +99,9 @@ fun LoanEditorSheet(
         direction: LoanDirection
     ) -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val sheetSnackbarHostState = remember { SnackbarHostState() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val formatMode = com.lentlog.app.ui.theme.LentLogColors.numberFormatMode
     val today = remember { DateUtils.todayEpochDay() }
@@ -118,6 +136,69 @@ fun LoanEditorSheet(
 
     var showLentDatePicker by remember { mutableStateOf(false) }
     var showDueDatePicker by remember { mutableStateOf(false) }
+
+    // Uses Android's system contact picker Intent — requires ZERO READ_CONTACTS permission.
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val contactUri = result.data?.data ?: run {
+            coroutineScope.launch {
+                sheetSnackbarHostState.showSnackbar("Couldn't read contact name — please type it manually.")
+            }
+            return@rememberLauncherForActivityResult
+        }
+
+        val pickedName = runCatching {
+            val resolver = context.contentResolver
+            val primary = runCatching {
+                resolver.query(
+                    contactUri,
+                    arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+            }.getOrNull()
+
+            ContactNameHelper.sanitizePickedName(primary) ?: run {
+                val fallback = resolver.query(
+                    contactUri,
+                    arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+                ContactNameHelper.sanitizePickedName(fallback)
+            }
+        }.onFailure { err ->
+            // Do NOT log contact name or URI details to preserve privacy.
+            ErrorLogManager.recordNonFatal(
+                context,
+                "Contact picker",
+                IllegalStateException(err.javaClass.simpleName)
+            )
+        }.getOrNull()
+
+        if (pickedName != null) {
+            personName = pickedName
+            nameError = null
+        } else {
+            coroutineScope.launch {
+                sheetSnackbarHostState.showSnackbar("Couldn't read contact name — please type it manually.")
+            }
+        }
+    }
 
     val matchingSuggestions = remember(personName, borrowerSuggestions) {
         val query = personName.trim()
@@ -205,6 +286,44 @@ fun LoanEditorSheet(
                     },
                     label = { Text("Person name") },
                     placeholder = { Text("e.g. Aarav") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val pickIntent = Intent(
+                                    Intent.ACTION_PICK,
+                                    ContactsContract.Contacts.CONTENT_URI
+                                )
+                                AppLockManager.suppressNextExternalLaunch()
+                                try {
+                                    contactPickerLauncher.launch(pickIntent)
+                                } catch (_: ActivityNotFoundException) {
+                                    AppLockManager.clearSuppress()
+                                    coroutineScope.launch {
+                                        sheetSnackbarHostState.showSnackbar(
+                                            "No contacts app found — type the name manually."
+                                        )
+                                    }
+                                } catch (e: Exception) {
+                                    AppLockManager.clearSuppress()
+                                    ErrorLogManager.recordNonFatal(
+                                        context,
+                                        "Contact picker",
+                                        IllegalStateException(e.javaClass.simpleName)
+                                    )
+                                    coroutineScope.launch {
+                                        sheetSnackbarHostState.showSnackbar(
+                                            "Couldn't open contacts — type the name manually."
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Contacts,
+                                contentDescription = "Pick name from contacts"
+                            )
+                        }
+                    },
                     singleLine = true,
                     isError = nameError != null,
                     supportingText = nameError?.let { msg -> { Text(msg) } },
@@ -445,6 +564,8 @@ fun LoanEditorSheet(
                     )
                 }
             }
+
+            SnackbarHost(hostState = sheetSnackbarHostState)
         }
     }
 

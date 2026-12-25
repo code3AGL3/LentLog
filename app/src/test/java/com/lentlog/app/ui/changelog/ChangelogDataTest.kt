@@ -12,9 +12,10 @@ class ChangelogDataTest {
         assertTrue(ChangelogData.entries.isNotEmpty())
         val names = ChangelogData.entries.map { it.versionName }
         assertEquals(names.size, names.toSet().size)
-        assertEquals("0.1.7", ChangelogData.latest.versionName)
+        assertEquals("0.1.8-test.1", ChangelogData.latest.versionName)
         assertTrue(ChangelogData.entries.all { it.releaseDate.isNotBlank() && it.newFeatures.isNotEmpty() })
         assertTrue(names.none { it.contains("0.1.7-test") })
+        assertTrue(names.contains("0.1.7"))
         assertTrue(names.contains("0.1.4"))
         assertTrue(names.contains("0.1.1"))
         assertTrue(names.contains("0.1.0"))
@@ -28,8 +29,8 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = false,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
                 lastSeenVersionCode = 0,
                 lastSeenVersionName = null,
                 lastSeenChangelogVersion = null
@@ -40,47 +41,47 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
-                lastSeenVersionCode = 15,
-                lastSeenVersionName = "0.1.7",
-                lastSeenChangelogVersion = "0.1.7"
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
+                lastSeenVersionCode = 16,
+                lastSeenVersionName = "0.1.8-test.1",
+                lastSeenChangelogVersion = "0.1.8-test.1"
             )
         )
 
-        // Existing user upgrading from v0.1.0 (versionCode 1) to 0.1.7 -> show once
+        // Existing user upgrading from v0.1.0 (versionCode 1) to 0.1.8-test.1 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
                 lastSeenVersionCode = 1,
                 lastSeenVersionName = "0.1.0",
                 lastSeenChangelogVersion = null
             )
         )
 
-        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.7 -> show once
+        // Existing user upgrading from v0.1.1 (versionCode 2) to 0.1.8-test.1 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
                 lastSeenVersionCode = 2,
                 lastSeenVersionName = "0.1.1",
                 lastSeenChangelogVersion = null
             )
         )
 
-        // Existing user upgrading from v0.1.4 (versionCode 9) to 0.1.7 -> show once
+        // Existing user upgrading from v0.1.7 (versionCode 15) to 0.1.8-test.1 -> show once
         assertTrue(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
-                lastSeenVersionCode = 9,
-                lastSeenVersionName = "0.1.4",
-                lastSeenChangelogVersion = "0.1.4"
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
+                lastSeenVersionCode = 15,
+                lastSeenVersionName = "0.1.7",
+                lastSeenChangelogVersion = "0.1.7"
             )
         )
 
@@ -88,11 +89,11 @@ class ChangelogDataTest {
         assertFalse(
             ChangelogData.shouldShowWhatsNew(
                 hasCompletedSetup = true,
-                currentVersionCode = 15,
-                currentVersionName = "0.1.7",
-                lastSeenVersionCode = 9,
-                lastSeenVersionName = "0.1.4",
-                lastSeenChangelogVersion = "0.1.7"
+                currentVersionCode = 16,
+                currentVersionName = "0.1.8-test.1",
+                lastSeenVersionCode = 15,
+                lastSeenVersionName = "0.1.7",
+                lastSeenChangelogVersion = "0.1.8-test.1"
             )
         )
     }
